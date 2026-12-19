@@ -10,6 +10,8 @@ Every step sends the model a picture of the page, so the cost of a task is mostl
 - **Only the newest picture is sent.** The words of earlier steps stay in the history; their pictures do not. Otherwise each picture is paid for again at every later step.
 - **Medium picture detail:** about 540 tokens instead of 1,080.
 - **Low thinking.**
+- **Few steps.** Every step sends the instructions, the tools and a picture again, about 1,200 tokens. The model is told to do steps together when it can already see what they need, and to go straight to search results. How much this saves has not been measured.
+- **Short addresses.** The long tail of tracking is cut from an address, since it stays in the history.
 - **Nothing is stored at Google for later** (`store: false`); the local server keeps the conversation.
 
 Claude keeps its whole history, pictures included: it needs the history unchanged, and reads it from its cache at a low price.

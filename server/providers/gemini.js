@@ -1,7 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { UserError } from '../errors.js';
 import { toActions, toFunctionResult, tools } from './gemini-actions.js';
-import { describeTabs, instructions } from './instructions.js';
+import { describeTabs, instructions, shortAddress } from './instructions.js';
 
 const TIMEOUT_MS = 60_000;
 // Half the tokens of the full-detail picture, with no loss in our tests (docs/adr/0002).
@@ -77,7 +77,7 @@ class Conversation {
   #page(tabs) {
     const before = this.#tabs;
     if (tabs) {
-      this.#url = tabs.find((tab) => tab.active)?.url ?? '';
+      this.#url = shortAddress(tabs.find((tab) => tab.active)?.url ?? '');
       this.#tabs = describeTabs(tabs);
     }
     return { url: this.#url, ...(this.#tabs !== before && { tabs: this.#tabs }) };
