@@ -29,8 +29,9 @@ export function reviewTyping(target) {
   };
 }
 
-/** For Enter. In a message box it usually sends; in a form it submits. */
+/** For Enter. In a message box it usually sends, and in a form it submits. A search goes ahead. */
 export function reviewEnter(target) {
+  if (target.kind === 'search') return null;
   if (target.kind === 'editor') return { verdict: ASK, what: 'Press Enter in a text box, which may send it' };
   if (target.kind === 'frame')
     return { verdict: ASK, what: 'Press Enter in a part of the page that Screen Pilot cannot check' };

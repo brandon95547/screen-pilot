@@ -33,6 +33,7 @@ describe('what waits for the user', () => {
     expect(reviewEnter({ kind: 'editor', label: '' })).toMatchObject({ verdict: 'ask' });
     expect(reviewEnter({ kind: 'field', label: 'Subscribe' })).toMatchObject({ verdict: 'ask' });
     expect(reviewEnter({ kind: 'field', label: 'Search' })).toBeNull();
+    expect(reviewEnter({ kind: 'search', label: '' })).toBeNull();
     expect(reviewEnter(button('Send'))).toMatchObject({ verdict: 'ask' });
   });
 });

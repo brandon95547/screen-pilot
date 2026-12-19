@@ -44,6 +44,12 @@ function describeInPage(point) {
     field &&
     (field.type === 'password' || /\b(cc-|one-time-code|current-password|new-password)/.test(field.autocomplete));
   if (secret) return { kind: 'secret', label: '' };
+  // A search box can be a textarea, as Google's is, but Enter in it only searches.
+  const box = element.closest('input, textarea');
+  const isSearch =
+    box?.matches('[type="search"], [role="searchbox"], [enterkeyhint="search"]') ||
+    box?.closest('search, [role="search"]');
+  if (isSearch && !isButtonInput) return { kind: 'search', label: '' };
   if (editor) return { kind: 'editor', label: '' };
   if (field && !isButtonInput) {
     const submit = field.form?.querySelector('button:not([type="button"]):not([type="reset"]), input[type="submit"]');

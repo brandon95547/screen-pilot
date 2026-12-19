@@ -139,6 +139,19 @@ try {
   assert.deepEqual(opened.openedTabIds, [opened.tabs[1].id]);
   assert.match(received[4].results[0].text, /Only web pages/);
 
+  // Enter searches without asking, but waits in a message box.
+  const enter = { type: 'key', keys: 'Enter', repeat: 1 };
+  await request('Search, then chat', [
+    [click(300), { type: 'type', text: 'dogs' }, enter],
+    [click(360), enter],
+  ]);
+  await approval();
+  assert.deepEqual(statuses(received[1]), ['ok', 'ok', 'ok']);
+  assert.equal(received[1].results[2].tabs.find((tab) => tab.active).title, 'Searched dogs');
+  assert.match(await panel.$eval('#approval-what', (element) => element.textContent), /Enter in a text box/);
+  await panel.click('#decline');
+  await finished();
+
   // A new task, which keeps working in its own tab while another is in front, and stops when told.
   await panel.click('#new-task');
   await panel.waitForSelector('#new-task[hidden]');
