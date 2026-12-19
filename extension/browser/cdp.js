@@ -29,11 +29,11 @@ export class Cdp {
     await chrome.debugger.detach(this.target).catch(() => {});
   }
 
-  async send(method, params) {
+  async send(method, params, timeoutMs = COMMAND_TIMEOUT_MS) {
     let timer;
     const timeout = new Promise((_resolve, reject) => {
       const message = 'The page did not respond. It may be showing a dialog box that the user has to close.';
-      timer = setTimeout(() => reject(new Error(message)), COMMAND_TIMEOUT_MS);
+      timer = setTimeout(() => reject(new Error(message)), timeoutMs);
     });
     try {
       return await Promise.race([chrome.debugger.sendCommand(this.target, method, params), timeout]);

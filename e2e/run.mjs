@@ -1,16 +1,17 @@
 // Drives the real extension in real Chrome, in a fresh profile, with a scripted model in place of a paid one.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { createApp } from '../server/app.js';
 import { extensionId } from '../server/extension-id.js';
 import { Sessions } from '../server/sessions.js';
 
-const PORT = 8765;
-const extensionPath = fileURLToPath(new URL('../extension', import.meta.url));
-const id = extensionId(JSON.parse(readFileSync(`${extensionPath}/manifest.json`, 'utf8')).key);
+const extension = fileURLToPath(new URL('../extension', import.meta.url));
+const id = extensionId(JSON.parse(readFileSync(join(extension, 'manifest.json'), 'utf8')).key);
 const html = readFileSync(new URL('page.html', import.meta.url));
 
 const received = [];
@@ -36,9 +37,17 @@ const api = createApp({
   allowedOrigin: `chrome-extension://${id}`,
 });
 const site = createServer((_request, response) => response.writeHead(200, { 'content-type': 'text/html' }).end(html));
-await listen(api, PORT);
+await listen(api, 0);
 await listen(site, 0);
 const home = `http://127.0.0.1:${site.address().port}/`;
+
+// A copy that asks this test's own server, so it can run while the real one does.
+const extensionPath = mkdtempSync(join(tmpdir(), 'screen-pilot-'));
+cpSync(extension, extensionPath, { recursive: true });
+for (const file of ['manifest.json', 'config.js']) {
+  const path = join(extensionPath, file);
+  writeFileSync(path, readFileSync(path, 'utf8').replace(':8765', `:${api.address().port}`));
+}
 
 const browser = await puppeteer.launch({
   channel: 'chrome',
@@ -97,8 +106,7 @@ try {
   assert.equal(received[1].results[2].tabs[0].title, 'Sent Ada');
   assert.deepEqual(statuses(received[2]), ['ok', 'ok']);
   assert.ok((await page.evaluate(() => scrollY)) > 0, 'the page scrolled');
-  if (process.env.SEEN)
-    (await import('node:fs')).writeFileSync(process.env.SEEN, Buffer.from(received[2].results[0].image.data, 'base64'));
+  if (process.env.SEEN) writeFileSync(process.env.SEEN, Buffer.from(received[2].results[0].image.data, 'base64'));
   await page.evaluate(() => scrollTo(0, 0));
 
   // A follow-up: declined, refused for a password field, and a link that opens a tab.
@@ -149,11 +157,57 @@ try {
   const other = await browser.newPage();
   await other.bringToFront();
   await finished();
-  assert.deepEqual(statuses(received[2]), ['ok'], 'a tab behind another one can still be seen');
+  assert.deepEqual(
+    statuses(received[2]),
+    ['ok'],
+    `a tab behind another one can be seen: ${received[2].results[0].text}`,
+  );
+
+  // By voice: a scripted ear and mouth stand in for Chrome's, which need a microphone and the network.
+  await panel.click('#new-task');
+  await panel.waitForSelector('#new-task[hidden]');
+  await page.bringToFront();
+  await browser.defaultBrowserContext().overridePermissions(`chrome-extension://${id}`, ['microphone']);
+  await panel.evaluate(() => {
+    window.spoken = [];
+    window.webkitSpeechRecognition = class {
+      start() {
+        window.ear = this;
+      }
+      abort() {
+        this.onend();
+      }
+      hear(transcript) {
+        this.onresult({ results: [Object.assign([{ transcript }], { isFinal: true })] });
+        this.onend();
+      }
+    };
+    speechSynthesis.speak = (utterance) => {
+      window.spoken.push(utterance.text);
+      setTimeout(() => utterance.onend());
+    };
+  });
+  script = [[click(120)], [{ type: 'wait', seconds: 30 }]];
+  received.length = 0;
+  await panel.click('#voice');
+  await panel.waitForSelector('#voice[data-state="listening"]');
+  await panel.evaluate(() => window.ear.hear('press send'));
+  await approval();
+  assert.equal(received[0].message, 'press send');
+  assert.match(await panel.evaluate(() => window.spoken.at(-1)), /your OK.*Send/);
+  await panel.click('#allow');
+  await panel.waitForFunction(() => document.querySelector('#log').lastChild.textContent === 'Waiting', {
+    timeout: 10_000,
+  });
+  await panel.evaluate(() => window.ear.hear('Stop.'));
+  await panel.waitForSelector('#message:enabled');
+  await panel.evaluate(() => window.ear.hear('stop listening'));
+  await panel.waitForSelector('#voice[data-state="off"]');
 
   console.log('The extension works in Chrome', await browser.version());
 } finally {
   await browser.close();
   api.close();
   site.close();
+  rmSync(extensionPath, { recursive: true });
 }

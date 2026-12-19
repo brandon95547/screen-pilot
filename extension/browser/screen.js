@@ -7,8 +7,21 @@ export async function viewportOf(cdp) {
   return { width: cssVisualViewport.clientWidth, height: cssVisualViewport.clientHeight };
 }
 
+const CAPTURE = { format: 'jpeg', quality: 90 };
+const HIDDEN_TIMEOUT_MS = 4_000;
+
+/** Chrome does not always draw a tab that is behind another one. Then it has to come to the front. */
+async function captureAnywhere(cdp) {
+  try {
+    return await cdp.send('Page.captureScreenshot', CAPTURE, HIDDEN_TIMEOUT_MS);
+  } catch {
+    await cdp.send('Page.bringToFront');
+    return cdp.send('Page.captureScreenshot', CAPTURE);
+  }
+}
+
 async function capture(cdp) {
-  const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 90 });
+  const { data } = await captureAnywhere(cdp);
   const response = await fetch(`data:image/jpeg;base64,${data}`);
   return createImageBitmap(await response.blob());
 }
