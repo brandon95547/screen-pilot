@@ -1,0 +1,24 @@
+:root {
+  color-scheme: light dark;
+
+  --surface: light-dark(#ffffff, #17191d);
+  --surface-raised: light-dark(#f2f4f7, #23262c);
+  --line: light-dark(#d3d8e0, #3a3f48);
+  --text: light-dark(#1a1d22, #eceef1);
+  --text-quiet: light-dark(#566070, #a3abb8);
+  --accent: light-dark(#1f5fd1, #8ab4ff);
+  --on-accent: light-dark(#ffffff, #10203f);
+  --warning: light-dark(#fff3d6, #40330f);
+  --warning-line: light-dark(#d09a1c, #b98a1e);
+  --error: light-dark(#b3261e, #ff9b93);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --text-small: 13px;
+  --text-body: 15px;
+  --text-title: 16px;
+  --radius: 8px;
+  --control-height: 36px;
+}

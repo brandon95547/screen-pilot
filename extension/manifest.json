@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Screen Pilot",
+  "version": "0.1.0",
+  "description": "An AI that sees the page and clicks, types and scrolls for you.",
+  "minimum_chrome_version": "140",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm6ti5IJsGgvzUKBtgjNYV52HyjgCelx9ir4oayD/DuhLujsFs2HH7RW/19PChY/EOHVqYTVMsrDm1xw0zsHgW6b7AUqehDLWDaOqoInfX0eyk4biics5Tri50/l5jgP8AL7AYqFatkrqKNiTd+EiZez0ZX/OO7RqnUM8Y7y1qVT2DX7zqYu3RETuNK5389x50UBgd71qNIx8lLKawJYg3dE/OEB3moasZQ8OQt6GRMeKEiVnONriVLeZDN+Pv+9WM6t0X6ISO4f/EvPH8uWVgDNEfjF8lFbm6CDF87nwj9XtBU6oaKZetWOkVccqdVDk8ru22zmAit3GTNOpSSMs8QIDAQAB",
+  "permissions": ["debugger", "sidePanel", "tabs"],
+  "host_permissions": ["http://127.0.0.1:8765/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "side_panel": { "default_path": "panel/panel.html" },
+  "action": { "default_title": "Open Screen Pilot" }
+}

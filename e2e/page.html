@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Test page</title>
+<style>
+  body {
+    margin: 0;
+    font: 16px sans-serif;
+    height: 3000px;
+  }
+  body > * {
+    position: absolute;
+    left: 40px;
+    width: 200px;
+    height: 40px;
+    box-sizing: border-box;
+  }
+</style>
+<input id="name" style="top: 40px" aria-label="Name" />
+<button id="send" style="top: 100px" onclick="document.title = 'Sent ' + document.querySelector('#name').value">
+  Send
+</button>
+<input id="password" type="password" style="top: 160px" aria-label="Password" />
+<a id="link" href="/second" target="_blank" style="top: 220px">Second page</a>

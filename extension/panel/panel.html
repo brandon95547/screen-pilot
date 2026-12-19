@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Screen Pilot</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="panel.css" />
+    <script type="module" src="panel.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1 class="bar-title">Screen Pilot</h1>
+      <button class="button button-quiet" id="new-task" type="button" hidden>New task</button>
+    </header>
+    <main class="log" id="log" aria-live="polite">
+      <p class="hint" id="hint">
+        Say what you want done in this tab, such as “find the latest email from Jesse”. You will be asked before
+        anything is sent, posted, bought or deleted.
+      </p>
+    </main>
+    <section class="approval" id="approval" aria-labelledby="approval-what" hidden>
+      <p class="approval-what" id="approval-what"></p>
+      <p class="approval-where" id="approval-where"></p>
+      <div class="approval-choices">
+        <button class="button" id="decline" type="button">Don’t allow</button>
+        <button class="button button-primary" id="allow" type="button">Allow</button>
+      </div>
+    </section>
+    <form class="composer" id="composer">
+      <label class="visually-hidden" for="message" id="message-label">What should I do?</label>
+      <textarea
+        class="composer-text"
+        id="message"
+        rows="3"
+        maxlength="10000"
+        placeholder="What should I do?"
+      ></textarea>
+      <div class="composer-choices">
+        <button class="button" id="stop" type="button" hidden>Stop</button>
+        <button class="button button-primary" id="send" type="submit">Start</button>
+      </div>
+    </form>
+  </body>
+</html>

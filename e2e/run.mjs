@@ -1,0 +1,159 @@
+// Drives the real extension in real Chrome, in a fresh profile, with a scripted model in place of a paid one.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+import { createApp } from '../server/app.js';
+import { extensionId } from '../server/extension-id.js';
+import { Sessions } from '../server/sessions.js';
+
+const PORT = 8765;
+const extensionPath = fileURLToPath(new URL('../extension', import.meta.url));
+const id = extensionId(JSON.parse(readFileSync(`${extensionPath}/manifest.json`, 'utf8')).key);
+const html = readFileSync(new URL('page.html', import.meta.url));
+
+const received = [];
+let script = [];
+const startConversation = () => ({
+  imageType: 'image/png',
+  send: async (input) => {
+    received.push(input);
+    const actions = script.shift();
+    if (!actions) return { text: 'All done.', actions: [], done: true };
+    return {
+      text: '',
+      actions: actions.map((action, index) => ({ id: `${received.length}-${index}`, ...action })),
+      done: false,
+    };
+  },
+});
+
+const listen = (server, port) =>
+  new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
+const api = createApp({
+  sessions: new Sessions({ startConversation, maxTurns: 20 }),
+  allowedOrigin: `chrome-extension://${id}`,
+});
+const site = createServer((_request, response) => response.writeHead(200, { 'content-type': 'text/html' }).end(html));
+await listen(api, PORT);
+await listen(site, 0);
+const home = `http://127.0.0.1:${site.address().port}/`;
+
+const browser = await puppeteer.launch({
+  channel: 'chrome',
+  headless: true,
+  pipe: true,
+  enableExtensions: true,
+  defaultViewport: null,
+  args: ['--window-size=1200,900'],
+});
+
+const click = (y, extra) => ({ type: 'click', x: 140, y, button: 'left', count: 1, ...extra });
+const statuses = (input) => input.results.map((result) => result.status);
+
+try {
+  assert.equal((await browser.installExtension(extensionPath)).id, id, 'the server works out the id Chrome gives');
+  const [page] = await browser.pages();
+  await page.goto(home);
+
+  // The side panel can't be opened without a person's click, so its page runs in a small window of its own.
+  const worker = await (await browser.waitForTarget((target) => target.type() === 'service_worker')).worker();
+  await worker.evaluate(
+    (url) => chrome.windows.create({ url, type: 'popup', width: 400, height: 700 }),
+    `chrome-extension://${id}/panel/panel.html`,
+  );
+  const panel = await (await browser.waitForTarget((target) => target.url().endsWith('/panel/panel.html'))).page();
+  await panel.waitForSelector('#message:enabled');
+
+  const request = async (text, actions) => {
+    script = actions;
+    received.length = 0;
+    await panel.waitForSelector('#message:enabled');
+    await panel.type('#message', text);
+    await panel.click('#send');
+  };
+  const finished = () => panel.waitForSelector('#new-task:not([hidden])', { timeout: 20_000 });
+  const approval = () => panel.waitForSelector('#approval:not([hidden])', { timeout: 10_000 });
+
+  // Sees the page, types, and waits for the user before pressing Send.
+  await request('Send my name', [
+    [click(60), { type: 'type', text: 'Ada' }, click(120)],
+    [
+      { type: 'zoom', left: 0, top: 0, right: 300, bottom: 150 },
+      { type: 'scroll', x: 300, y: 300, direction: 'down', amount: 3 },
+    ],
+  ]);
+  await approval();
+  assert.match(await panel.$eval('#approval-what', (element) => element.textContent), /Send/);
+  assert.equal(await page.title(), 'Test page', 'nothing is sent before the user allows it');
+  if (process.env.SCREENSHOT) await panel.screenshot({ path: process.env.SCREENSHOT });
+  await panel.click('#allow');
+  await finished();
+  assert.equal(await page.title(), 'Sent Ada');
+  assert.ok(received[0].image.data.length > 1000, 'the first turn carries a picture');
+  assert.deepEqual(statuses(received[1]), ['ok', 'ok', 'ok']);
+  assert.ok(received[1].results[2].image, 'a picture of the outcome comes back by itself');
+  assert.equal(received[1].results[2].tabs[0].title, 'Sent Ada');
+  assert.deepEqual(statuses(received[2]), ['ok', 'ok']);
+  assert.ok((await page.evaluate(() => scrollY)) > 0, 'the page scrolled');
+  if (process.env.SEEN)
+    (await import('node:fs')).writeFileSync(process.env.SEEN, Buffer.from(received[2].results[0].image.data, 'base64'));
+  await page.evaluate(() => scrollTo(0, 0));
+
+  // A follow-up: declined, refused for a password field, and a link that opens a tab.
+  await request('Now the rest', [
+    [click(120), { type: 'wait', seconds: 1 }],
+    [click(180), { type: 'type', text: 'secret' }],
+    [click(240)],
+    [{ type: 'navigate', url: 'chrome://settings' }],
+    [{ type: 'scroll', x: 300, y: 300, direction: 'down', amount: 1, confirm: 'it is risky' }],
+  ]);
+  await approval();
+  await panel.click('#decline');
+  await panel.waitForSelector('#approval[hidden]');
+  await approval();
+  assert.match(await panel.$eval('#approval-what', (element) => element.textContent), /it is risky/);
+  await panel.click('#decline');
+  await finished();
+  assert.match(received[5].results[0].text, /declined/, 'a step the model flags waits for the user too');
+  assert.deepEqual(statuses(received[1]), ['error', 'skipped']);
+  assert.match(received[1].results[0].text, /declined/);
+  assert.equal(
+    received[1].results[0].image.mediaType,
+    'image/png',
+    'a failed step still shows the page, as the model takes it',
+  );
+  assert.deepEqual(statuses(received[2]), ['ok', 'error']);
+  assert.equal(await page.$eval('#password', (element) => element.value), '');
+  const [opened] = received[3].results;
+  assert.equal(opened.tabs.length, 2);
+  assert.deepEqual(opened.openedTabIds, [opened.tabs[1].id]);
+  assert.match(received[4].results[0].text, /Only web pages/);
+
+  // A new task, which keeps working in its own tab while another is in front, and stops when told.
+  await panel.click('#new-task');
+  await panel.waitForSelector('#new-task[hidden]');
+  await page.bringToFront();
+  await request('Wait here', [[{ type: 'screenshot' }], [{ type: 'wait', seconds: 30 }]]);
+  await panel.waitForFunction(() => document.querySelector('#log').textContent.includes('Waiting'), {
+    timeout: 10_000,
+  });
+  await panel.click('#stop');
+  await panel.waitForFunction(() => document.querySelector('#log').textContent.includes('Stopped'), { timeout: 5_000 });
+
+  await request('In the background', [[{ type: 'wait', seconds: 2 }], [{ type: 'screenshot' }]]);
+  await panel.waitForFunction(() => document.querySelector('#log').lastChild.textContent === 'Waiting', {
+    timeout: 10_000,
+  });
+  const other = await browser.newPage();
+  await other.bringToFront();
+  await finished();
+  assert.deepEqual(statuses(received[2]), ['ok'], 'a tab behind another one can still be seen');
+
+  console.log('The extension works in Chrome', await browser.version());
+} finally {
+  await browser.close();
+  api.close();
+  site.close();
+}
