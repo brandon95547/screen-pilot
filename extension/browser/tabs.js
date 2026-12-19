@@ -24,7 +24,7 @@ export function webAddress(address) {
   return url.href;
 }
 
-/** The tabs a task may use: the one it started in and the ones it opens. It cannot see any others. */
+/** The tabs a task may use: those the user asked from and the ones it opens. It cannot see any others. */
 export class TaskTabs {
   #tabs = new Map();
   #opened = [];
@@ -32,13 +32,18 @@ export class TaskTabs {
 
   /** `onStopped` runs when the user presses Cancel on Chrome's own debugging bar. */
   constructor(tab, { onStopped }) {
-    this.windowId = tab.windowId;
     this.onStopped = onStopped;
-    this.#add(tab.id);
-    this.#current = tab.id;
+    this.follow(tab);
     chrome.tabs.onCreated.addListener(this.#onCreated);
     chrome.tabs.onRemoved.addListener(this.#onRemoved);
     chrome.debugger.onDetach.addListener(this.#onDetach);
+  }
+
+  /** Moves to the tab the user is asking from. The others stay open to the task. */
+  follow(tab) {
+    this.windowId = tab.windowId;
+    this.#add(tab.id);
+    this.#current = tab.id;
   }
 
   async close() {

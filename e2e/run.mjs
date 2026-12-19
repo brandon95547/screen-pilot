@@ -176,6 +176,16 @@ try {
     `a tab behind another one can be seen: ${received[2].results[0].text}`,
   );
 
+  // The next message is about the tab the user has gone to.
+  await other.goto(home);
+  await other.evaluate(() => (document.title = 'The other tab'));
+  await other.bringToFront();
+  await request('And here', [[click(60), { type: 'type', text: 'Bea' }]]);
+  await finished();
+  assert.equal(received[0].tabs.find((tab) => tab.active).title, 'The other tab');
+  assert.ok(received[0].image, 'with a picture of it');
+  assert.equal(await other.$eval('#name', (element) => element.value), 'Bea');
+
   // By voice: a scripted ear and mouth stand in for Chrome's, which need a microphone and the network.
   await panel.click('#new-task');
   await panel.waitForSelector('#new-task[hidden]');

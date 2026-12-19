@@ -109,8 +109,9 @@ async function endTask() {
 async function run(message) {
   show('working');
   try {
-    task ??= new Task({ tab: await currentTab(), mac, user });
-    await task.request(message);
+    const tab = await currentTab();
+    task ??= new Task({ tab, mac, user });
+    await task.request(message, tab);
     show('finished');
   } catch (error) {
     // A task that stopped partway can't be picked up again, so the next message starts a new one.

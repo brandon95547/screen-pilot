@@ -24,7 +24,7 @@ The voice is Chrome's own, so it costs nothing. Chrome sends what it hears to Go
 
 ## What it may do
 
-- It sees only the tab you start it in and the tabs it opens. Pictures of those tabs go to the model's provider.
+- It sees only the tabs you ask it from and the tabs it opens. Each message is about the tab you are looking at, and a running task stays in its own tab if you switch. Pictures of those tabs go to the model's provider.
 - It waits for your OK before it presses anything labelled send, post, buy, delete and the like, or presses Enter in a message box. The rules are in `extension/agent/policy.js` and do not depend on the model. Gemini also flags steps of its own, and those wait for you too.
 - It never types into password, card or one-time-code fields that the page marks as such. You fill those in.
 - Labels can mislead: a button that is only an icon may not be recognised. Watch it on accounts that matter.

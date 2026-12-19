@@ -23,8 +23,9 @@ export class Task {
     return this.#abort.signal;
   }
 
-  /** Resolves once the model has finished what was asked. */
-  async request(message) {
+  /** Does what was asked in the tab it was asked from. Resolves once the model has finished. */
+  async request(message, tab) {
+    this.tabs.follow(tab);
     let reply = await this.#send(message);
     for (;;) {
       this.signal.throwIfAborted();
