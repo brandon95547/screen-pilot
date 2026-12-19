@@ -141,6 +141,57 @@ body {
   color: var(--accent);
 }
 
+.button-icon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height);
+  padding: 0;
+}
+
+/* Kept at the left, away from the buttons that send and stop. */
+.voice {
+  margin-right: auto;
+}
+
+.voice-icon {
+  fill: currentColor;
+}
+
+.voice[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.voice rect {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice[data-state='listening'] rect {
+    animation: wave 1.4s ease-in-out infinite;
+  }
+
+  .voice[data-state='speaking'] rect {
+    animation: wave 0.7s ease-in-out infinite;
+  }
+
+  .voice rect:nth-child(2n) {
+    animation-delay: -0.5s !important; /* the shorthand above would reset it */
+  }
+
+  .voice rect:nth-child(3n) {
+    animation-delay: -0.9s !important; /* as above */
+  }
+}
+
+@keyframes wave {
+  50% {
+    transform: scaleY(0.4);
+  }
+}
+
 .button:disabled {
   opacity: 0.5;
   cursor: default;

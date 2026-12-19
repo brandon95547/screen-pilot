@@ -1,0 +1,16 @@
+body {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font:
+    var(--text-body) / 1.5 system-ui,
+    sans-serif;
+}
+
+.ask {
+  max-width: 32rem;
+  padding: var(--space-4);
+}

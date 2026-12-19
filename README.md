@@ -16,6 +16,12 @@ You need Node 22.12 or later and Chrome 140 or later.
 
 While a task runs, Chrome shows a bar saying that Screen Pilot is debugging the browser. That is how the extension presses real keys. **Cancel** on that bar stops the task, as **Stop** in the panel does.
 
+## Talk to it
+
+Press the waveform button next to the message box and speak. Your task starts when you pause, and the answers are read aloud. Say “stop” to stop a task, or press the button to turn the voice off. It also turns itself off after a minute of silence.
+
+The voice is Chrome's own, so it costs nothing. Chrome sends what it hears to Google to turn it into words. The first time, a tab opens to ask for the microphone.
+
 ## What it may do
 
 - It sees only the tab you start it in and the tabs it opens. Pictures of those tabs go to the model's provider.
@@ -29,15 +35,16 @@ While a task runs, Chrome shows a bar saying that Screen Pilot is debugging the 
 | -------------------- | --------------------------------------------------------------------- |
 | `extension/panel/`   | The side panel: the log, the message box, the approval card           |
 | `extension/agent/`   | Runs a task: carries out actions, applies the approval rules          |
+| `extension/voice/`   | Listens and speaks                                                    |
 | `extension/browser/` | Sees and touches the tabs through Chrome's debugger                   |
 | `server/`            | Holds the API key and the conversation; listens on this computer only |
 | `server/providers/`  | One adapter for each model family                                     |
 
-Imports go one way, panel → agent → browser, and ESLint enforces it. `docs/protocol.md` describes what the extension and the server say to each other, and `docs/adr/` records why it is built this way.
+Imports go one way, panel → agent → browser and panel → voice, and ESLint enforces it. `docs/protocol.md` describes what the extension and the server say to each other, and `docs/adr/` records why it is built this way.
 
 To use Claude, set `PROVIDER=claude` and `ANTHROPIC_API_KEY` in `.env`. To add another model, write an adapter like `server/providers/gemini.js` and name it in `server/providers/index.js`.
 
 ## Check it
 
 - `npm run check` runs everything CI runs.
-- `npm run test:browser` drives the real extension in your installed Chrome, in a fresh profile, with a scripted model. It costs nothing. Stop `npm start` first, since both use port 8765.
+- `npm run test:browser` drives the real extension in your installed Chrome, in a fresh profile, with a scripted model. It costs nothing.

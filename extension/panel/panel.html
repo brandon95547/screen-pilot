@@ -16,7 +16,7 @@
     <main class="log" id="log" aria-live="polite">
       <p class="hint" id="hint">
         Say what you want done in this tab, such as “find the latest email from Jesse”. You will be asked before
-        anything is sent, posted, bought or deleted.
+        anything is sent, posted, bought or deleted. To talk instead of typing, press the waveform button.
       </p>
     </main>
     <section class="approval" id="approval" aria-labelledby="approval-what" hidden>
@@ -37,6 +37,22 @@
         placeholder="What should I do?"
       ></textarea>
       <div class="composer-choices">
+        <button
+          class="button button-icon voice"
+          id="voice"
+          type="button"
+          aria-label="Talk"
+          aria-pressed="false"
+          title="Talk"
+        >
+          <svg class="voice-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <rect x="3" y="9" width="2" height="6" rx="1" />
+            <rect x="7" y="5" width="2" height="14" rx="1" />
+            <rect x="11" y="8" width="2" height="8" rx="1" />
+            <rect x="15" y="3" width="2" height="18" rx="1" />
+            <rect x="19" y="9" width="2" height="6" rx="1" />
+          </svg>
+        </button>
         <button class="button" id="stop" type="button" hidden>Stop</button>
         <button class="button button-primary" id="send" type="submit">Start</button>
       </div>
