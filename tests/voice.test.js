@@ -47,16 +47,43 @@ describe('a spoken conversation', () => {
     expect(ears).toHaveLength(2);
   });
 
-  it('does not listen while it speaks, and listens again after the last sentence', () => {
+  it('takes nothing it hears while speaking as a request, and listens again after the last sentence', () => {
     voice.speak('One.');
     voice.speak('Two.');
-    ears[0].onresult(result('One.', true));
+    ears.at(-1).onresult(result('One.', true));
+    ears.at(-1).onend();
     said[0].onend();
-    expect(ears).toHaveLength(1);
+    expect(voice.on).toBe(true);
     said[1].onend();
-    expect(ears).toHaveLength(2);
     expect(heard.onInterim).not.toHaveBeenCalled();
+    expect(heard.onPhrase).not.toHaveBeenCalled();
     expect(heard.onState.mock.calls.flat()).toEqual(['listening', 'speaking', 'listening']);
+  });
+
+  it('stops talking when told to, even over its own voice, and listens for the next request', () => {
+    voice.speak('A long reply.');
+    voice.speak('And more of it.');
+    ears.at(-1).onresult(result('a long reply stop talking', false));
+    expect(globalThis.speechSynthesis.cancel).toHaveBeenCalledOnce();
+    for (const utterance of said) utterance.onend();
+    expect(heard.onState.mock.calls.flat()).toEqual(['listening', 'speaking', 'listening']);
+    ears.at(-1).onresult(result('open the second one', true));
+    ears.at(-1).onend();
+    expect(heard.onPhrase).toHaveBeenCalledExactlyOnceWith('open the second one');
+  });
+
+  it('is not cut short by its own words', () => {
+    voice.speak('Say stop talking to interrupt me.');
+    ears.at(-1).onresult(result('say stop talking', false));
+    expect(globalThis.speechSynthesis.cancel).not.toHaveBeenCalled();
+  });
+
+  it('does not take "stop talking" for a task when it has just finished', () => {
+    ears[0].onresult(result('Stop talking.', true));
+    ears[0].onend();
+    expect(heard.onPhrase).not.toHaveBeenCalled();
+    expect(heard.onInterim).toHaveBeenLastCalledWith('');
+    expect(voice.on).toBe(true);
   });
 
   it('says nothing and stays off once it is turned off', () => {

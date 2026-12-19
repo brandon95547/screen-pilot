@@ -18,7 +18,7 @@ While a task runs, Chrome shows a bar saying that Screen Pilot is debugging the 
 
 ## Talk to it
 
-Press the waveform button next to the message box and speak. Your task starts when you pause, and the answers are read aloud. Say “stop” to stop a task, or press the button to turn the voice off. It also turns itself off after a minute of silence.
+Press the waveform button next to the message box and speak. Your task starts when you pause, and the answers are read aloud. Say “stop talking” to cut an answer short, “stop” to stop a task, or press the button to turn the voice off. It also turns itself off after a minute of silence.
 
 The voice is Chrome's own, so it costs nothing. Chrome sends what it hears to Google to turn it into words. The first time, a tab opens to ask for the microphone.
 

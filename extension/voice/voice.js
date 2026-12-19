@@ -1,4 +1,4 @@
-import { toSpeech } from './to-speech.js';
+import { isHush, mentionsHush, toSpeech } from './to-speech.js';
 
 const QUIET_LIMIT_MS = 60_000;
 const PROBLEMS = {
@@ -11,8 +11,8 @@ const PROBLEMS = {
 const HARMLESS = new Set(['no-speech', 'aborted']);
 
 /**
- * A spoken conversation, with Chrome's own speech recognition and voice. It takes turns: it never
- * listens while it speaks, so it cannot hear itself.
+ * A spoken conversation, with Chrome's own speech recognition and voice. It takes turns: while it
+ * speaks it may hear itself, so it only listens for being told to stop talking.
  */
 export class Voice {
   #state = 'off';
@@ -48,27 +48,40 @@ export class Voice {
 
   stop() {
     this.#hush();
-    this.#utterances.clear();
-    speechSynthesis.cancel();
+    this.#silence();
     this.#enter('off');
   }
 
-  /** Says it if the voice is on, then goes back to listening. */
+  /** Says it if the voice is on, then goes back to listening. "Stop talking" cuts it short. */
   speak(text) {
     const words = toSpeech(text);
     if (!this.on || !words) return;
-    this.#hush();
-    this.#enter('speaking');
+    if (this.#state !== 'speaking') {
+      this.#hush();
+      this.#enter('speaking');
+      this.#listenForHush();
+    }
     const utterance = new SpeechSynthesisUtterance(words);
     utterance.lang = navigator.language;
     this.#utterances.add(utterance);
     utterance.onend = utterance.onerror = () => {
       const last = this.#utterances.delete(utterance) && this.#utterances.size === 0;
-      if (!last || !this.on) return;
-      this.#quietSince = Date.now();
-      this.#listen();
+      if (last && this.on) this.#takeTurn();
     };
     speechSynthesis.speak(utterance);
+  }
+
+  /** Drops what is being said and what was still to be said. */
+  #silence() {
+    this.#utterances.clear();
+    speechSynthesis.cancel();
+  }
+
+  /** The user's turn, once everything has been said or cut short. */
+  #takeTurn() {
+    this.#hush();
+    this.#quietSince = Date.now();
+    this.#listen();
   }
 
   #enter(state) {
@@ -89,27 +102,53 @@ export class Voice {
     this.onProblem(sentence);
   }
 
-  #listen() {
+  /** One run of Chrome's recognizer, which ends by itself at each pause. */
+  #recognize({ onHeard, onEnd }) {
     const recognition = new webkitSpeechRecognition();
     this.#recognition = recognition;
     const current = () => this.#recognition === recognition;
-    let phrase = '';
 
     recognition.lang = navigator.language;
     recognition.interimResults = true;
     recognition.onresult = ({ results }) => {
       if (!current()) return;
-      this.#quietSince = Date.now();
       const heard = [...results].map(([best]) => best.transcript).join('');
-      if ([...results].every((result) => result.isFinal)) phrase = heard.trim();
-      this.onInterim(heard.trim());
+      onHeard(
+        heard.trim(),
+        [...results].every((result) => result.isFinal),
+      );
     };
     recognition.onerror = ({ error }) => {
       if (current() && !HARMLESS.has(error)) this.#fail(PROBLEMS[error] ?? 'Speech recognition stopped working.');
     };
-    // Chrome ends by itself at each pause.
-    recognition.onend = () => {
-      if (!current()) return;
+    recognition.onend = () => current() && onEnd();
+    recognition.start();
+  }
+
+  #listenForHush() {
+    const onHeard = (heard) => {
+      // Its own voice may be what was heard.
+      const own = [...this.#utterances].some(({ text }) => mentionsHush(text));
+      if (own || !mentionsHush(heard)) return;
+      this.#silence();
+      this.#takeTurn();
+    };
+    this.#recognize({ onHeard, onEnd: () => this.#listenForHush() });
+  }
+
+  #listen() {
+    let phrase = '';
+    const onHeard = (heard, isFinal) => {
+      this.#quietSince = Date.now();
+      if (isFinal) phrase = heard;
+      this.onInterim(heard);
+    };
+    const onEnd = () => {
+      // It had just finished talking by itself.
+      if (isHush(phrase)) {
+        phrase = '';
+        this.onInterim('');
+      }
       if (!phrase && !this.#busy && Date.now() - this.#quietSince > QUIET_LIMIT_MS) {
         this.#fail('Stopped listening after a minute of silence.');
         return;
@@ -118,6 +157,6 @@ export class Voice {
       if (phrase) this.onPhrase(phrase);
     };
     this.#enter('listening');
-    recognition.start();
+    this.#recognize({ onHeard, onEnd });
   }
 }
