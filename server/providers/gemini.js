@@ -17,7 +17,8 @@ function toUserError(error) {
     return say('Gemini did not accept the API key. Check GEMINI_API_KEY in .env and restart the server.');
   }
   if (status === 429) return say('Gemini is busy, or this key has reached its limit. Try again shortly.');
-  if (status) return say('Gemini could not take the request. The server log says why.');
+  if (status >= 500) return say('Google had a problem on its side. Try again shortly.');
+  if (status) return say(`Gemini refused the request (error ${status}). The server log says why.`);
   return say('Gemini could not be reached. Check the connection.');
 }
 
@@ -28,6 +29,9 @@ const words = (steps) =>
     .filter((part) => part.type === 'text' && part.text.trim())
     .map((part) => part.text)
     .join('\n\n');
+
+const MEMORY =
+  '- You see only the newest screenshot. Before you leave a page, write down what you will need from it: the words you write stay with you, earlier pictures do not.';
 
 class Conversation {
   // Gemini takes no other kind of picture with the result of an action.
@@ -84,7 +88,8 @@ class Conversation {
     return this.#calls.map(({ call, actions }, index) => {
       const own = results.slice(next, (next += actions.length));
       const last = index === this.#calls.length - 1;
-      return toFunctionResult(call, own, last ? page : { url: this.#url });
+      const listed = call.name === 'list_tabs' && own[0].tabs && { tabs: describeTabs(own[0].tabs) };
+      return toFunctionResult(call, own, { ...(last ? page : { url: this.#url }), ...listed });
     });
   }
 
@@ -122,6 +127,7 @@ export function createGemini({ model = 'gemini-3.5-flash-lite', effort = 'low', 
   client ??= new GoogleGenAI({ apiKey: geminiKey });
   return {
     model,
-    start: ({ platform }) => new Conversation({ client, model, effort, system: instructions(platform) }),
+    start: ({ platform }) =>
+      new Conversation({ client, model, effort, system: `${instructions(platform)}\n${MEMORY}` }),
   };
 }

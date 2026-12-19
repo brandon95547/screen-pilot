@@ -1,5 +1,7 @@
 # 1. A Chrome extension with a local server
 
+The approval rules described here were removed by 0004.
+
 ## Context
 
 The goal is an AI that sees the screen and uses websites as a person does, with a model of our choosing.

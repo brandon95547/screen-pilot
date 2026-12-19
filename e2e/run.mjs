@@ -13,6 +13,7 @@ import { Sessions } from '../server/sessions.js';
 const extension = fileURLToPath(new URL('../extension', import.meta.url));
 const id = extensionId(JSON.parse(readFileSync(join(extension, 'manifest.json'), 'utf8')).key);
 const html = readFileSync(new URL('page.html', import.meta.url));
+const frameHtml = readFileSync(new URL('frame.html', import.meta.url));
 
 const received = [];
 let script = [];
@@ -20,7 +21,8 @@ const startConversation = () => ({
   imageType: 'image/png',
   send: async (input) => {
     received.push(input);
-    const actions = script.shift();
+    const next = script.shift();
+    const actions = typeof next === 'function' ? next(input) : next;
     if (!actions) return { text: 'All done.', actions: [], done: true };
     return {
       text: '',
@@ -36,7 +38,9 @@ const api = createApp({
   sessions: new Sessions({ startConversation, maxTurns: 20 }),
   allowedOrigin: `chrome-extension://${id}`,
 });
-const site = createServer((_request, response) => response.writeHead(200, { 'content-type': 'text/html' }).end(html));
+const site = createServer((request, response) =>
+  response.writeHead(200, { 'content-type': 'text/html' }).end(request.url.endsWith('/frame') ? frameHtml : html),
+);
 await listen(api, 0);
 await listen(site, 0);
 const home = `http://127.0.0.1:${site.address().port}/`;
@@ -85,7 +89,7 @@ try {
   const finished = () => panel.waitForSelector('#new-task:not([hidden])', { timeout: 20_000 });
   const approval = () => panel.waitForSelector('#approval:not([hidden])', { timeout: 10_000 });
 
-  // Sees the page, types, and waits for the user before pressing Send.
+  // Sees the page, types and presses Send, as it was asked to.
   await request('Send my name', [
     [click(60), { type: 'type', text: 'Ada' }, click(120)],
     [
@@ -93,11 +97,7 @@ try {
       { type: 'scroll', x: 300, y: 300, direction: 'down', amount: 3 },
     ],
   ]);
-  await approval();
-  assert.match(await panel.$eval('#approval-what', (element) => element.textContent), /Send/);
-  assert.equal(await page.title(), 'Test page', 'nothing is sent before the user allows it');
   if (process.env.SCREENSHOT) await panel.screenshot({ path: process.env.SCREENSHOT });
-  await panel.click('#allow');
   await finished();
   assert.equal(await page.title(), 'Sent Ada');
   assert.ok(received[0].image.data.length > 1000, 'the first turn carries a picture');
@@ -109,22 +109,17 @@ try {
   if (process.env.SEEN) writeFileSync(process.env.SEEN, Buffer.from(received[2].results[0].image.data, 'base64'));
   await page.evaluate(() => scrollTo(0, 0));
 
-  // A follow-up: declined, refused for a password field, and a link that opens a tab.
+  // A follow-up: a step the model's provider flags and the user declines, one refused for a password field, and a link that opens a tab.
   await request('Now the rest', [
-    [click(120), { type: 'wait', seconds: 1 }],
+    [click(120, { confirm: 'it is risky' }), { type: 'wait', seconds: 1 }],
     [click(180), { type: 'type', text: 'secret' }],
     [click(240)],
     [{ type: 'navigate', url: 'chrome://settings' }],
-    [{ type: 'scroll', x: 300, y: 300, direction: 'down', amount: 1, confirm: 'it is risky' }],
   ]);
-  await approval();
-  await panel.click('#decline');
-  await panel.waitForSelector('#approval[hidden]');
   await approval();
   assert.match(await panel.$eval('#approval-what', (element) => element.textContent), /it is risky/);
   await panel.click('#decline');
   await finished();
-  assert.match(received[5].results[0].text, /declined/, 'a step the model flags waits for the user too');
   assert.deepEqual(statuses(received[1]), ['error', 'skipped']);
   assert.match(received[1].results[0].text, /declined/);
   assert.equal(
@@ -139,18 +134,29 @@ try {
   assert.deepEqual(opened.openedTabIds, [opened.tabs[1].id]);
   assert.match(received[4].results[0].text, /Only web pages/);
 
-  // Enter searches without asking, but waits in a message box.
+  // Enter goes ahead, in a search box and in a message box.
   const enter = { type: 'key', keys: 'Enter', repeat: 1 };
   await request('Search, then chat', [
     [click(300), { type: 'type', text: 'dogs' }, enter],
     [click(360), enter],
   ]);
-  await approval();
+  await finished();
   assert.deepEqual(statuses(received[1]), ['ok', 'ok', 'ok']);
   assert.equal(received[1].results[2].tabs.find((tab) => tab.active).title, 'Searched dogs');
-  assert.match(await panel.$eval('#approval-what', (element) => element.textContent), /Enter in a text box/);
-  await panel.click('#decline');
+  assert.deepEqual(statuses(received[2]), ['ok', 'ok']);
+
+  // Parts of the page from another site work the same way, passwords and CAPTCHAs included.
+  await request('Inside the frames', [
+    [click(420)],
+    [click(460)],
+    [click(560)],
+    [click(500), { type: 'type', text: 'x' }],
+    [click(420, { x: 400 })],
+  ]);
   await finished();
+  assert.deepEqual(received.slice(1).flatMap(statuses), ['ok', 'ok', 'ok', 'ok', 'error', 'error']);
+  assert.match(received[4].results[1].text, /Passwords/);
+  assert.match(received[5].results[0].text, /CAPTCHA/);
 
   // A new task, which keeps working in its own tab while another is in front, and stops when told.
   await panel.click('#new-task');
@@ -175,6 +181,24 @@ try {
     ['ok'],
     `a tab behind another one can be seen: ${received[2].results[0].text}`,
   );
+
+  // It finds a tab the user has open, which this new task has not used, and works there.
+  await panel.click('#new-task');
+  await panel.waitForSelector('#new-task[hidden]');
+  const inbox = await browser.newPage();
+  await inbox.goto(`${home}?private=1`);
+  await inbox.evaluate(() => (document.title = 'My inbox'));
+  await page.bringToFront();
+  const isInbox = (tab) => tab.title === 'My inbox';
+  await request('Look in my inbox', [
+    [{ type: 'list_tabs' }],
+    (input) => [{ type: 'switch_tab', tabId: input.results[0].tabs.find(isInbox).id }],
+    [click(60), { type: 'type', text: 'Cy' }],
+  ]);
+  await finished();
+  assert.ok(!received[0].tabs.some(isInbox), 'other tabs are not sent unasked');
+  assert.equal(`${received[1].results[0].tabs.find(isInbox).url}/`, home, 'only the site, not the address');
+  assert.equal(await inbox.$eval('#name', (element) => element.value), 'Cy');
 
   // The next message is about the tab the user has gone to.
   await other.goto(home);
@@ -210,14 +234,14 @@ try {
       setTimeout(() => utterance.onend());
     };
   });
-  script = [[click(120)], [{ type: 'wait', seconds: 30 }]];
+  script = [[click(120, { confirm: 'it is risky' })], [{ type: 'wait', seconds: 30 }]];
   received.length = 0;
   await panel.click('#voice');
   await panel.waitForSelector('#voice[data-state="listening"]');
   await panel.evaluate(() => window.ear.hear('press send'));
   await approval();
   assert.equal(received[0].message, 'press send');
-  assert.match(await panel.evaluate(() => window.spoken.at(-1)), /your OK.*Send/);
+  assert.match(await panel.evaluate(() => window.spoken.at(-1)), /your OK.*risky/);
   await panel.click('#allow');
   await panel.waitForFunction(() => document.querySelector('#log').lastChild.textContent === 'Waiting', {
     timeout: 10_000,

@@ -24,17 +24,19 @@ The voice is Chrome's own, so it costs nothing. Chrome sends what it hears to Go
 
 ## What it may do
 
-- It sees only the tabs you ask it from and the tabs it opens. Each message is about the tab you are looking at, and a running task stays in its own tab if you switch. Pictures of those tabs go to the model's provider.
-- It waits for your OK before it presses anything labelled send, post, buy, delete and the like, or presses Enter in a message box. The rules are in `extension/agent/policy.js` and do not depend on the model. Gemini also flags steps of its own, and those wait for you too.
-- It never types into password, card or one-time-code fields that the page marks as such. You fill those in.
-- Labels can mislead: a button that is only an icon may not be recognised. Watch it on accounts that matter.
+- It never ticks a CAPTCHA. It asks you to do that part.
+- It works in the tab you ask it from and the tabs it opens. When a task needs another tab you have open, such as your email, it looks up the names and sites of your open tabs and goes to that one. Each message is about the tab you are looking at, and a running task stays in its own tab if you switch. Pictures of those tabs go to the model's provider.
+- It does what you ask without a second question, and that includes sending, posting, buying and deleting. It is told to do nothing of the kind that you didn't ask for (`docs/adr/0004`). Press Stop, or say “stop”, to end a task.
+- Gemini's own confirmations are switched off, but it may still flag a step now and then. Google requires that you are asked, so that step waits for your OK.
+- It never types into password or card fields that the page marks as such. You fill those in. It can fetch a code from your open email when you ask.
+- It can misread a page or mishear you. Watch it on accounts that matter.
 
 ## How it is built
 
 | Folder               | Job                                                                   |
 | -------------------- | --------------------------------------------------------------------- |
 | `extension/panel/`   | The side panel: the log, the message box, the approval card           |
-| `extension/agent/`   | Runs a task: carries out actions, applies the approval rules          |
+| `extension/agent/`   | Runs a task: carries out actions, leaves passwords to you             |
 | `extension/voice/`   | Listens and speaks                                                    |
 | `extension/browser/` | Sees and touches the tabs through Chrome's debugger                   |
 | `server/`            | Holds the API key and the conversation; listens on this computer only |

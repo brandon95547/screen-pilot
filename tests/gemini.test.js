@@ -96,12 +96,32 @@ describe('the Gemini adapter', () => {
     expect(answers[2].result[1].data).toBe('B');
   });
 
+  it('passes on the open tabs when asked, whatever is called after it', async () => {
+    const { conversation, create } = conversationWith(asks(call('a', 'list_tabs', {}), call('b', 'wait', {})), {
+      status: 'completed',
+      steps: [],
+    });
+    await conversation.send({ message: 'Go', tabs });
+    const all = [...tabs, { id: '9', title: 'Shop', url: 'https://shop.example.com', active: false }];
+    await conversation.send({ results: [ok('a/0', { tabs: all }), ok('b/0', { tabs })] });
+    const answer = create.mock.calls[1][0].input.at(-2);
+    expect(JSON.parse(answer.result[0].text).tabs).toContain('tab_id 9: "Shop"');
+  });
+
   it('says in plain words what went wrong', async () => {
     const failure = (status, message) => Object.assign(new Error(message), { status });
-    const { conversation } = conversationWith(failure(400, 'API key not valid'), failure(429, ''), new Error('socket'));
+    const { conversation } = conversationWith(
+      failure(400, 'API key not valid'),
+      failure(429, ''),
+      failure(400, 'Invalid value'),
+      failure(503, ''),
+      new Error('socket'),
+    );
     const go = () => conversation.send({ message: 'Go', tabs });
     await expect(go()).rejects.toThrow('did not accept the API key');
     await expect(go()).rejects.toThrow('limit');
+    await expect(go()).rejects.toThrow('refused the request (error 400)');
+    await expect(go()).rejects.toThrow('on its side');
     await expect(go()).rejects.toThrow('could not be reached');
   });
 

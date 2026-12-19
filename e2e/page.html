@@ -44,3 +44,16 @@
   ></textarea>
 </form>
 <textarea id="chat" style="top: 340px" aria-label="Message"></textarea>
+<iframe id="other-site" style="top: 400px; height: 120px; border: 0" title="From another site"></iframe>
+<iframe
+  sandbox="allow-scripts"
+  style="top: 540px; border: 0"
+  title="Closed off"
+  srcdoc="<body style='margin: 0'><button style='width: 200px; height: 40px'>Post</button>"
+></iframe>
+<iframe id="captcha" style="left: 300px; top: 400px; border: 0" title="CAPTCHA"></iframe>
+<script>
+  // The same server under another name, which makes it another site to Chrome.
+  document.querySelector('#other-site').src = `http://localhost:${location.port}/frame`;
+  document.querySelector('#captcha').src = `http://localhost:${location.port}/recaptcha/frame`;
+</script>

@@ -100,6 +100,3 @@ export function parseKeys(keys, { mac }) {
       };
     });
 }
-
-export const isSubmit = (press) => press.key === 'Enter' && !(press.modifiers & SHIFT);
-export const isPress = (press) => press.key === ' ' && press.modifiers === 0;

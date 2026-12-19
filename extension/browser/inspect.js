@@ -1,8 +1,10 @@
-// Reads the one element an action is about to touch, only so the approval rules can tell a Send button
-// from a tab or a search box. It stays on this computer and is never sent to the model.
+// Looks at the one element an action is about to touch, only to know a password field or a CAPTCHA.
+// It stays on this computer and is never sent to the model.
 
 /* Runs inside the page, so it can use nothing from this file. */
 function describeInPage(point) {
+  const captcha = /\/recaptcha\/|\bhcaptcha\.com\/|\/\/challenges\.cloudflare\.com\//;
+  if (window !== top && captcha.test(location.href)) return { kind: 'captcha' };
   const inner = (element) => {
     if (element?.shadowRoot) return element.shadowRoot;
     if (element?.tagName !== 'IFRAME' && element?.tagName !== 'FRAME') return null;
@@ -16,63 +18,60 @@ function describeInPage(point) {
     if (!next || next === element) break;
     element = next;
     const inside = inner(element);
-    if (inside === 'hidden') return { kind: 'frame', label: '' };
     if (!inside) break;
-    if (inside.nodeType === Node.DOCUMENT_NODE) {
+    if (inside === 'hidden' || inside.nodeType === Node.DOCUMENT_NODE) {
       const box = element.getBoundingClientRect();
       x -= box.left + element.clientLeft;
       y -= box.top + element.clientTop;
     }
+    if (inside === 'hidden') {
+      // Left for describeTarget, which can go on inside it.
+      globalThis.hiddenFrame = element;
+      return { kind: 'frame', point: point && { x, y } };
+    }
     root = inside;
   }
-  if (!element) return { kind: 'other', label: '' };
+  if (!element) return { kind: 'other' };
 
-  const labelOf = (control) => {
-    const named = (control.getAttribute('aria-labelledby') ?? '')
-      .split(/\s+/)
-      .map((id) => id && control.getRootNode().getElementById?.(id)?.textContent)
-      .filter(Boolean)
-      .join(' ');
-    const text = named || control.getAttribute('aria-label') || control.innerText || control.value || '';
-    return (text || control.title || control.querySelector?.('img[alt]')?.alt || '').trim().replace(/\s+/g, ' ');
-  };
-
-  const editor = element.closest('textarea, [contenteditable]:not([contenteditable="false"])');
   const field = element.closest('input, select');
-  const isButtonInput = field && ['submit', 'button', 'image', 'reset'].includes(field.type);
   const secret =
-    field &&
-    (field.type === 'password' || /\b(cc-|one-time-code|current-password|new-password)/.test(field.autocomplete));
-  if (secret) return { kind: 'secret', label: '' };
-  // A search box can be a textarea, as Google's is, but Enter in it only searches.
-  const box = element.closest('input, textarea');
-  const isSearch =
-    box?.matches('[type="search"], [role="searchbox"], [enterkeyhint="search"]') ||
-    box?.closest('search, [role="search"]');
-  if (isSearch && !isButtonInput) return { kind: 'search', label: '' };
-  if (editor) return { kind: 'editor', label: '' };
-  if (field && !isButtonInput) {
-    const submit = field.form?.querySelector('button:not([type="button"]):not([type="reset"]), input[type="submit"]');
-    return { kind: 'field', label: submit ? labelOf(submit) : '' };
-  }
-  const control = element.closest(
-    'button, input, summary, a[href], [role="button"], [role^="menuitem"], [role="link"]',
-  );
-  if (!control) return { kind: 'other', label: '' };
-  const isLink = control.matches('a[href]:not([role="button"]), [role="link"]');
-  return { kind: isLink ? 'link' : 'button', label: labelOf(control) };
+    field && (field.type === 'password' || /\b(cc-|current-password|new-password)/.test(field.autocomplete));
+  return { kind: secret ? 'secret' : 'other' };
 }
 
-/** What is at this point of the page, or, with no point, what has the keyboard focus. */
+const DEEPEST_FRAME = 8;
+
+/** Runs in an isolated world, so the page's own scripts cannot change the answer. */
+async function describeInFrame(cdp, { frameId, sessionId }, point) {
+  const { executionContextId: contextId } = await cdp.send('Page.createIsolatedWorld', { frameId }, { sessionId });
+  const evaluate = async (expression, returnByValue) => {
+    const params = { expression, contextId, returnByValue };
+    const { result, exceptionDetails } = await cdp.send('Runtime.evaluate', params, { sessionId });
+    if (exceptionDetails) throw new Error('The page could not be checked before acting.');
+    return result;
+  };
+  const { value: target } = await evaluate(`(${describeInPage})(${JSON.stringify(point)})`, true);
+  if (target.kind !== 'frame') return { target };
+
+  const { objectId } = await evaluate('hiddenFrame', false);
+  const { node } = await cdp.send('DOM.describeNode', { objectId }, { sessionId });
+  return { target, inner: { frameId: node.frameId, sessionId: cdp.frameSession(node.frameId) ?? sessionId } };
+}
+
+/**
+ * What is at this point of the page, or, with no point, what has the keyboard focus: a secret, a captcha,
+ * other, or a frame when it is in a part of the page that can't be looked into.
+ */
 export async function describeTarget(cdp, point = null) {
   const { frameTree } = await cdp.send('Page.getFrameTree');
-  // An isolated world, so the page's own scripts cannot change the answer.
-  const { executionContextId } = await cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id });
-  const { result, exceptionDetails } = await cdp.send('Runtime.evaluate', {
-    expression: `(${describeInPage})(${JSON.stringify(point)})`,
-    contextId: executionContextId,
-    returnByValue: true,
-  });
-  if (exceptionDetails) throw new Error('The page could not be checked before acting.');
-  return result.value;
+  let found = await describeInFrame(cdp, { frameId: frameTree.frame.id }, point);
+  for (let depth = 0; found.inner && depth < DEEPEST_FRAME; depth += 1) {
+    try {
+      found = await describeInFrame(cdp, found.inner, found.target.point);
+    } catch (error) {
+      console.warn('A frame could not be checked.', error);
+      break;
+    }
+  }
+  return found.target.kind;
 }

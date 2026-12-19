@@ -36,4 +36,4 @@ Each has an `id`, a `type`, and a `tabId` if it is not for the current tab. Posi
 
 ## Results
 
-`{ id, status, text?, image?, tabs?, openedTabIds? }`, where `status` is `ok`, `error` or `skipped`. The first error skips the actions after it. The last action that was tried carries a fresh picture.
+`{ id, status, text?, image?, tabs?, openedTabIds? }`, where `status` is `ok`, `error` or `skipped`. The first error skips the actions after it. The last action that was tried carries a fresh picture. `tabs` holds the tabs the task uses; for `list_tabs` it holds the user's other open tabs too.

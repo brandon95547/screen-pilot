@@ -13,7 +13,7 @@ const HIDDEN_TIMEOUT_MS = 4_000;
 /** Chrome does not always draw a tab that is behind another one. Then it has to come to the front. */
 async function captureAnywhere(cdp) {
   try {
-    return await cdp.send('Page.captureScreenshot', CAPTURE, HIDDEN_TIMEOUT_MS);
+    return await cdp.send('Page.captureScreenshot', CAPTURE, { timeoutMs: HIDDEN_TIMEOUT_MS });
   } catch {
     await cdp.send('Page.bringToFront');
     return cdp.send('Page.captureScreenshot', CAPTURE);

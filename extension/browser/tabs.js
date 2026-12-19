@@ -2,6 +2,8 @@ import { Cdp } from './cdp.js';
 
 const LOAD_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 500;
+// The most the server takes in one list.
+const MOST_TABS = 100;
 
 const isWebPage = (url) => /^https?:/.test(url ?? '');
 
@@ -24,7 +26,10 @@ export function webAddress(address) {
   return url.href;
 }
 
-/** The tabs a task may use: those the user asked from and the ones it opens. It cannot see any others. */
+/**
+ * The tabs a task uses: those the user asked from, the ones it opens, and any other open tab it goes to.
+ * It is told about the others only when it asks for the list.
+ */
 export class TaskTabs {
   #tabs = new Map();
   #opened = [];
@@ -119,9 +124,13 @@ export class TaskTabs {
   }
 
   async switchTo(tabId) {
+    if (!this.#tabs.has(Number(tabId))) {
+      const tab = (await this.#others()).find(({ id }) => id === Number(tabId));
+      if (tab) this.#add(tab.id);
+    }
     const id = this.#find(tabId);
-    await chrome.tabs.update(id, { active: true });
-    this.#current = id;
+    const tab = await chrome.tabs.update(id, { active: true });
+    this.follow(tab);
   }
 
   async closeTab(tabId) {
@@ -132,12 +141,28 @@ export class TaskTabs {
 
   async list() {
     const tabs = await Promise.all([...this.#tabs.keys()].map((id) => chrome.tabs.get(id)));
-    return tabs.map((tab) => ({
+    return tabs.map((tab) => this.#describe(tab, tab.url || tab.pendingUrl));
+  }
+
+  /** Its own tabs and the user's other open ones, those by name and site only. */
+  async listAll() {
+    const others = (await this.#others()).map((tab) => this.#describe(tab, new URL(tab.url).origin));
+    return [...(await this.list()), ...others].slice(0, MOST_TABS);
+  }
+
+  /** The user's other open web pages. Chrome leaves out private windows. */
+  async #others() {
+    const tabs = await chrome.tabs.query({ windowType: 'normal' });
+    return tabs.filter((tab) => isWebPage(tab.url) && !this.#tabs.has(tab.id));
+  }
+
+  #describe(tab, url) {
+    return {
       id: String(tab.id),
       title: plain(tab.title, 200),
-      url: plain(tab.url || tab.pendingUrl, 2000),
+      url: plain(url, 2000),
       active: tab.id === this.#current,
-    }));
+    };
   }
 
   /** The tabs opened since this was last asked. */

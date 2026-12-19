@@ -13,6 +13,16 @@ export const tools = [
     type: 'computer_use',
     environment: 'browser',
     enable_prompt_injection_detection: true,
+    // The user's request is the go-ahead (docs/adr/0004). Gemini may still ask now and then.
+    disabled_safety_policies: [
+      'financial_transactions',
+      'sensitive_data_modification',
+      'communication_tool',
+      'account_creation',
+      'data_modification',
+      'user_consent_management',
+      'legal_terms_and_agreements',
+    ],
     // Ones the extension has no use for.
     excluded_predefined_functions: ['middle_click', 'mouse_down', 'mouse_up', 'key_down', 'key_up'],
   },
@@ -24,7 +34,30 @@ export const tools = [
     parameters: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] },
   },
   { type: 'function', name: 'open_tab', description: 'Open an empty tab and go to it.', parameters: noInput },
-  { type: 'function', name: 'switch_tab', description: 'Go to another of your tabs.', parameters: tabInput },
+  {
+    type: 'function',
+    name: 'list_tabs',
+    description: 'List all the tabs the user has open, with the tab_id of each, to find one to switch to.',
+    parameters: noInput,
+  },
+  {
+    type: 'function',
+    name: 'switch_tab',
+    description: 'Go to another open tab.',
+    // It only ever sees the newest picture, so what it read here would be lost without a note.
+    parameters: {
+      type: 'object',
+      properties: {
+        tab_id: { type: 'string' },
+        remember: {
+          type: 'string',
+          description:
+            'What you read on this page and still need, written out in full, such as a code or a name. Empty if nothing.',
+        },
+      },
+      required: ['tab_id', 'remember'],
+    },
+  },
   { type: 'function', name: 'close_tab', description: 'Close one of your tabs.', parameters: tabInput },
 ];
 
@@ -76,6 +109,7 @@ const translations = {
   go_forward: [none, () => [{ type: 'navigate', url: 'forward' }]],
   ask_user: [z.object({ question: z.string().min(1) }), ({ question }) => [{ type: 'ask_user', question }]],
   open_tab: [none, () => [{ type: 'new_tab' }]],
+  list_tabs: [none, () => [{ type: 'list_tabs' }]],
   switch_tab: [tab, ({ tab_id: tabId }) => [{ type: 'switch_tab', tabId }]],
   close_tab: [tab, ({ tab_id: tabId }) => [{ type: 'close_tab', tabId }]],
 };

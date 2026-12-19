@@ -26,6 +26,8 @@ export function describe(action) {
       return 'Waiting';
     case 'new_tab':
       return 'Opening a tab';
+    case 'list_tabs':
+      return 'Looking at your open tabs';
     case 'switch_tab':
       return 'Switching tabs';
     case 'close_tab':

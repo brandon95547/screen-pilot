@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSubmit, modifierBits, parseKeys } from '../extension/browser/keys.js';
+import { modifierBits, parseKeys } from '../extension/browser/keys.js';
 
 const parse = (keys, mac = true) => parseKeys(keys, { mac });
 
@@ -25,10 +25,5 @@ describe('parseKeys', () => {
   it('refuses what is not a key', () => {
     expect(() => parse('hyperdrive')).toThrow('not a key');
     expect(() => modifierBits('banana')).toThrow('not a modifier');
-  });
-
-  it('counts cmd+Enter as submitting, but not shift+Enter', () => {
-    expect(isSubmit(parse('cmd+Enter')[0])).toBe(true);
-    expect(isSubmit(parse('shift+Enter')[0])).toBe(false);
   });
 });

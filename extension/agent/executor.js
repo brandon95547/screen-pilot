@@ -1,15 +1,13 @@
 import { toPage, pictureSize } from '../browser/geometry.js';
 import * as input from '../browser/input.js';
 import { describeTarget } from '../browser/inspect.js';
-import { isPress, isSubmit, parseKeys } from '../browser/keys.js';
+import { parseKeys } from '../browser/keys.js';
 import { screenshot, viewportOf, zoom } from '../browser/screen.js';
 import { sleep } from '../browser/tabs.js';
-import { ASK, REFUSE, reviewClick, reviewEnter, reviewTyping } from './policy.js';
+import { refusePressing, refuseTyping } from './policy.js';
 
 // Nothing on the page moves after these, so there is nothing to wait for.
 const STILL = new Set(['screenshot', 'zoom', 'ask_user', 'new_tab', 'list_tabs', 'switch_tab', 'close_tab']);
-// These look at what they are about to touch before they ask the user.
-const REVIEWED = new Set(['click', 'type', 'key']);
 
 /** Carries out the model's actions, one at a time, in a task's tabs. */
 export class Executor {
@@ -66,7 +64,7 @@ export class Executor {
   }
 
   async #perform(action) {
-    if (!REVIEWED.has(action.type)) await this.#allow(action);
+    if (action.confirm) await this.#confirm(action);
     switch (action.type) {
       case 'invalid':
         throw new Error(action.message);
@@ -82,7 +80,7 @@ export class Executor {
         await this.tabs.open();
         return {};
       case 'list_tabs':
-        return {};
+        return { tabs: await this.tabs.listAll() };
       case 'switch_tab':
         await this.tabs.switchTo(action.tabId);
         return {};
@@ -105,7 +103,7 @@ export class Executor {
         return {};
       case 'click': {
         const point = await this.#point(page, action);
-        await this.#allowClick(action, page, point);
+        this.#refuse(refusePressing(await describeTarget(page, point)));
         await input.click(page, point, action);
         return {};
       }
@@ -116,7 +114,7 @@ export class Executor {
         await input.scroll(page, await this.#point(page, action), action);
         return {};
       case 'type':
-        await this.#allow(action, reviewTyping(await describeTarget(page)));
+        this.#refuse(refuseTyping(await describeTarget(page)));
         await input.type(page, action.text);
         return {};
       case 'key':
@@ -128,13 +126,10 @@ export class Executor {
 
   async #pressKeys(action, page) {
     const presses = parseKeys(action.keys, { mac: this.mac });
-    const reviewerOf = (press) => (isSubmit(press) ? reviewEnter : isPress(press) ? reviewClick : null);
-    if (!presses.some(reviewerOf)) await this.#allow(action);
     for (let round = 0; round < action.repeat; round += 1) {
       for (const press of presses) {
         this.signal.throwIfAborted();
-        const review = reviewerOf(press);
-        if (review) await this.#allow(action, review(await describeTarget(page)));
+        this.#refuse(refusePressing(await describeTarget(page)));
         await input.press(page, press);
       }
     }
@@ -146,22 +141,14 @@ export class Executor {
     return toPage(point, pictureSize(viewport.width, viewport.height), viewport);
   }
 
-  async #allowClick(action, page, point) {
-    const target = await describeTarget(page, point);
-    const asked = await this.#allow(action, action.button === 'left' ? reviewClick(target) : null);
-    if (!asked) return;
-    // The page may have moved while the user was deciding; what they allowed must still be there.
-    const now = await describeTarget(page, point);
-    if (now.kind !== target.kind || now.label !== target.label) throw new Error('The page changed. Look again first.');
+  #refuse(reason) {
+    if (reason) throw new Error(reason);
   }
 
-  /** Waits for the user when our own rules say so, or the model's do (`action.confirm`). True if it had to ask. */
-  async #allow(action, review) {
-    const asks = review ?? (action.confirm && { verdict: ASK, what: `Do this step (${action.confirm})` });
-    if (!asks) return false;
-    if (asks.verdict === REFUSE) throw new Error(asks.what);
+  /** Waits for the user when the model's provider wants their OK for a step (`action.confirm`). */
+  async #confirm(action) {
     const { hostname } = new URL(await this.tabs.url(action.tabId));
-    if (!(await this.user.approve(asks.what, hostname))) throw new Error('The user declined this step.');
-    return true;
+    const allowed = await this.user.approve(`Do this step (${action.confirm})`, hostname);
+    if (!allowed) throw new Error('The user declined this step.');
   }
 }
