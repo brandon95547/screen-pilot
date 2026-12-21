@@ -1,21 +1,21 @@
 let asking = null;
 
 /**
- * Resolves once Chrome may use the microphone, and to false if the user said no. The side panel cannot
- * show Chrome's question, so a tab asks it the first time.
+ * Resolves once Chrome may use the microphone, and to false if the user said no. The panel cannot show
+ * Chrome's question, so a tab asks it the first time, and then goes back to `from`.
  */
-export function microphoneAllowed() {
-  asking ??= ask().finally(() => (asking = null));
+export function microphoneAllowed(from) {
+  asking ??= ask(from).finally(() => (asking = null));
   return asking;
 }
 
-async function ask() {
+async function ask(from) {
   const permission = await navigator.permissions.query({ name: 'microphone' });
   if (permission.state === 'granted') return true;
 
-  const [from] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  const url = chrome.runtime.getURL(`voice/microphone.html?back=${from?.id ?? ''}`);
-  const { id } = await chrome.tabs.create({ url });
+  const url = chrome.runtime.getURL(`voice/microphone.html?back=${from.id}`);
+  const { id } = await chrome.tabs.create({ url, windowId: from.windowId });
+  await chrome.windows.update(from.windowId, { focused: true });
   return new Promise((resolve) => {
     const finish = (allowed) => {
       permission.onchange = null;

@@ -51,9 +51,39 @@
   title="Closed off"
   srcdoc="<body style='margin: 0'><button style='width: 200px; height: 40px'>Post</button>"
 ></iframe>
+<button id="off" style="left: 300px; top: 100px" disabled>More actions</button>
+<button id="photo" style="left: 540px; top: 40px" onclick="document.querySelector('#file').click()">Add photo</button>
+<input id="file" type="file" hidden onchange="document.title = 'Got ' + files[0].name + ' ' + files[0].size" />
+<select id="list" style="left: 300px; top: 40px" aria-label="More actions" onchange="document.title = 'Chose ' + value">
+  <option>More actions</option>
+  <option>Send refund</option>
+  <option>Cancel order</option>
+</select>
+<video id="playing" style="left: 540px; top: 100px; height: 120px" muted></video>
+<button
+  id="crop"
+  style="left: 544px; top: 190px; width: 24px; height: 24px"
+  aria-label="Select crop"
+  onclick="document.title = 'Cropped'"
+></button>
 <iframe id="captcha" style="left: 300px; top: 400px; border: 0" title="CAPTCHA"></iframe>
 <script>
   // The same server under another name, which makes it another site to Chrome.
   document.querySelector('#other-site').src = `http://localhost:${location.port}/frame`;
   document.querySelector('#captcha').src = `http://localhost:${location.port}/recaptcha/frame`;
+  // A video that plays for as long as the page is open, as behind Instagram's crop button.
+  const canvas = document.createElement('canvas');
+  const video = document.querySelector('#playing');
+  let frame = 0;
+  const draw = () => {
+    const context = canvas.getContext('2d');
+    context.fillStyle = `hsl(${(frame += 7)} 80% 50%)`;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  };
+  if (location.search === '?playing') {
+    draw();
+    setInterval(draw, 50);
+    video.srcObject = canvas.captureStream();
+    video.play();
+  }
 </script>

@@ -11,13 +11,12 @@ const MAX_SESSIONS = 10;
 export class Sessions {
   #sessions = new Map();
 
-  constructor({ startConversation, maxTurns }) {
+  constructor({ startConversation }) {
     this.startConversation = startConversation;
-    this.maxTurns = maxTurns;
   }
 
   async start(request) {
-    const session = { conversation: this.startConversation(request), turns: 0, awaiting: null, busy: false };
+    const session = { conversation: this.startConversation(request), awaiting: null, busy: false };
     const reply = await this.#advance(session, { message: request.task, image: request.image, tabs: request.tabs });
     const id = randomUUID();
     this.#sessions.set(id, session);
@@ -30,7 +29,6 @@ export class Sessions {
     if (!session) throw new UserError(404, 'That task is no longer running. Start a new one.');
     if (session.busy) throw new UserError(409, 'The last step is still being worked out.');
     this.#checkAnswers(session, input);
-    if (input.message) session.turns = 0;
     return this.#advance(session, input);
   }
 
@@ -47,13 +45,9 @@ export class Sessions {
   }
 
   async #advance(session, input) {
-    if (session.turns >= this.maxTurns) {
-      throw new UserError(429, `Stopped after ${this.maxTurns} steps. Start a new task to keep going.`);
-    }
     session.busy = true;
     try {
       const reply = await session.conversation.send(input);
-      session.turns += 1;
       session.awaiting = reply.done ? null : reply.actions.map((action) => action.id);
       return reply;
     } finally {

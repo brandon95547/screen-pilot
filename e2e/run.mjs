@@ -8,7 +8,10 @@ import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { createApp } from '../server/app.js';
 import { extensionId } from '../server/extension-id.js';
+import { createDocumentReader, createFileFinder } from '../server/files.js';
 import { Sessions } from '../server/sessions.js';
+import { createPublishedVideos } from '../server/published-videos.js';
+import { createWorkLog } from '../server/work-log.js';
 
 const extension = fileURLToPath(new URL('../extension', import.meta.url));
 const id = extensionId(JSON.parse(readFileSync(join(extension, 'manifest.json'), 'utf8')).key);
@@ -32,10 +35,18 @@ const startConversation = () => ({
   },
 });
 
+const folder = mkdtempSync(join(tmpdir(), 'screen-pilot-files-'));
+writeFileSync(join(folder, 'golf shoes.txt'), 'shoes');
+writeFileSync(join(folder, 'unrelated.txt'), 'no');
+
 const listen = (server, port) =>
   new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
 const api = createApp({
-  sessions: new Sessions({ startConversation, maxTurns: 20 }),
+  sessions: new Sessions({ startConversation }),
+  findFiles: createFileFinder({ folders: [folder] }),
+  readDocument: createDocumentReader({ folders: [folder] }),
+  logWork: createWorkLog({ folder }),
+  markPublished: createPublishedVideos({ folder }),
   allowedOrigin: `chrome-extension://${id}`,
 });
 const site = createServer((request, response) =>
@@ -59,7 +70,8 @@ const browser = await puppeteer.launch({
   pipe: true,
   enableExtensions: true,
   defaultViewport: null,
-  args: ['--window-size=1200,900'],
+  // Not --window-size, which would also set the size of the floating window.
+  args: ['--screen-info={1728x1117}'],
 });
 
 const click = (y, extra) => ({ type: 'click', x: 140, y, button: 'left', count: 1, ...extra });
@@ -70,14 +82,26 @@ try {
   const [page] = await browser.pages();
   await page.goto(home);
 
-  // The side panel can't be opened without a person's click, so its page runs in a small window of its own.
+  // Pressing the icon needs a person, so this says it was pressed.
   const worker = await (await browser.waitForTarget((target) => target.type() === 'service_worker')).worker();
-  await worker.evaluate(
-    (url) => chrome.windows.create({ url, type: 'popup', width: 400, height: 700 }),
-    `chrome-extension://${id}/panel/panel.html`,
-  );
+  const pressIcon = () => worker.evaluate(() => chrome.action.onClicked.dispatch());
+  await worker.evaluate(async () => {
+    const { id } = await chrome.windows.getLastFocused();
+    await chrome.windows.update(id, { width: 1200, height: 900 });
+  });
+  const pageWidth = () => page.evaluate(() => innerWidth);
+  const widthBefore = await pageWidth();
+  await pressIcon();
   const panel = await (await browser.waitForTarget((target) => target.url().endsWith('/panel/panel.html'))).page();
-  await panel.waitForSelector('#message:enabled');
+  await panel.waitForSelector('#shell.shell-shrunk #voice');
+  if (process.env.SCREENSHOT) await panel.screenshot({ path: `${process.env.SCREENSHOT}-opened.png` });
+
+  // Any press floats it. Until that is tested at the end, Chrome refuses, and it works in its window.
+  await panel.evaluate(() => {
+    documentPictureInPicture.requestWindow = async () => Promise.reject(new Error('Not now'));
+  });
+  await panel.click('#shrink');
+  await panel.waitForSelector('#message:enabled', { visible: true });
 
   const request = async (text, actions) => {
     script = actions;
@@ -144,6 +168,69 @@ try {
   assert.deepEqual(statuses(received[1]), ['ok', 'ok', 'ok']);
   assert.equal(received[1].results[2].tabs.find((tab) => tab.active).title, 'Searched dogs');
   assert.deepEqual(statuses(received[2]), ['ok', 'ok']);
+
+  // A drop-down list, which no picture shows: it is told the options, and chooses by typing one.
+  await request('Choose from the list', [
+    [click(60, { x: 400 })],
+    [{ type: 'type', text: 'send refund' }],
+    [{ type: 'type', text: 'Nothing like it' }],
+  ]);
+  await finished();
+  assert.match(received[1].results[0].text, /"Send refund", "Cancel order"/);
+  assert.equal(received[2].results[0].tabs.find((tab) => tab.active).title, 'Chose Send refund');
+  assert.match(received[3].results[0].text, /no option/);
+
+  // A file from this computer, which the page gets without Chrome's file window.
+  await request('Add the golf photo', [
+    [{ type: 'attach_files', files: ['file-1'] }],
+    [{ type: 'find_files', words: 'golf shoes' }],
+    [click(60, { x: 640 })],
+    [{ type: 'attach_files', files: ['file-1'] }],
+    [{ type: 'attach_files', files: ['file-1'] }],
+    [{ type: 'read_document', file: 'file-1' }],
+    [
+      { type: 'mark_published', videos: ['Shoes'], platform: 'X', status: 'published', reason: '' },
+      { type: 'log_work', entry: 'Uploaded the shoes' },
+    ],
+  ]);
+  await finished();
+  assert.match(received[1].results[0].text, /find_files first/);
+  assert.match(received[2].results[0].text, /^file-1: .*golf shoes\.txt \(.*, 1 KB\)$/);
+  assert.match(received[3].results[0].text, /asking for a file/);
+  assert.equal(received[4].results[0].tabs.find((tab) => tab.active).title, 'Got golf shoes.txt 5');
+  assert.match(received[5].results[0].text, /has not asked/);
+  assert.equal(received[6].results[0].text, 'shoes', 'it reads a document');
+  assert.ok(received[5].results[0].image, 'a step in the page comes back with a picture');
+  assert.ok(!received[6].results[0].image, 'reading a document does not');
+  assert.ok(!received[7].results.some((result) => result.image), 'writing in the company pages does not');
+  assert.match(readFileSync(join(folder, 'Work log.md'), 'utf8'), /: Uploaded the shoes\n$/);
+  assert.match(readFileSync(join(folder, 'Media Library/Published videos.md'), 'utf8'), /\n- Shoes\n {2}On: X\n$/);
+
+  // A button that is off says so, and trying it over and over ends the task by itself.
+  await request('Press the dead button', Array(9).fill([click(120, { x: 400 })]));
+  await panel.waitForFunction(() => document.querySelector('#log').lastChild.textContent.includes('so I stopped'), {
+    timeout: 15_000,
+  });
+  assert.match(received[1].results[0].text, /is disabled/);
+  assert.ok(received.slice(1).some((turn) => /Do not repeat/.test(turn.results[0].text)));
+  assert.ok(received.length <= 6, `it took ${received.length} turns to stop`);
+
+  // A click just beside a small button still presses it, and a playing video does not hide that a step does nothing.
+  await page.bringToFront();
+  await page.goto(`${home}?playing`);
+  await page.waitForFunction(() => !document.querySelector('#playing').paused);
+  await request('Change the crop', [[click(202, { x: 576 })]]);
+  await finished();
+  assert.match(received[1].results[0].text, /just beside a small button/);
+  assert.equal(received[1].results[0].tabs.find((tab) => tab.active).title, 'Cropped');
+  await request('Press the video', Array(9).fill([click(130, { x: 640 })]));
+  await panel.waitForFunction(() => document.querySelector('#log').lastChild.textContent.includes('so I stopped'), {
+    timeout: 15_000,
+  });
+  assert.match(received[1].results[0].text, /no button, link or field/);
+  assert.ok(received[1].results[0].image.data !== received[2].results[0].image.data, 'the video kept moving');
+  assert.ok(received.length <= 6, `it took ${received.length} turns to stop`);
+  await page.goto(home);
 
   // Parts of the page from another site work the same way, passwords and CAPTCHAs included.
   await request('Inside the frames', [
@@ -251,10 +338,63 @@ try {
   await panel.evaluate(() => window.ear.hear('stop listening'));
   await panel.waitForSelector('#voice[data-state="off"]');
 
+  // The first press puts it on top of everything, at the size it has: here the small bar.
+  await panel.click('#shrink');
+  await panel.waitForSelector('#shell.shell-shrunk');
+  await panel.evaluate(() => delete documentPictureInPicture.requestWindow);
+  const before = new Set(browser.targets());
+  await panel.click('#voice');
+  await panel.waitForSelector('#away:not([hidden])');
+  const floating = await (await browser.waitForTarget((t) => t.type() === 'page' && !before.has(t))).page();
+  await floating.waitForSelector('#voice[data-state="listening"]');
+  // Chrome's strip about debugging is in this window too by now, and the bar makes room for it.
+  const isBar = () => floating.waitForFunction(() => innerHeight >= 50 && innerHeight <= 80, { timeout: 5_000 });
+  await isBar();
+  assert.equal(await pageWidth(), widthBefore, 'the page keeps its width');
+  const homeState = () => panel.evaluate(async () => (await chrome.windows.getCurrent()).state);
+  assert.equal(await homeState(), 'minimized');
+  await pressIcon();
+  assert.equal(await homeState(), 'minimized', 'the icon does not bring back the empty window');
+  // Puppeteer's own click does not know elements that came from another document.
+  const press = async (selector) => {
+    const { x, y, width, height } = await floating.$eval(selector, (element) =>
+      element.getBoundingClientRect().toJSON(),
+    );
+    await floating.mouse.click(x + width / 2, y + height / 2);
+  };
+  await press('#voice');
+  await press('#shrink');
+  await floating.waitForFunction(() => innerHeight > 400, { timeout: 5_000 });
+  await page.bringToFront();
+  await page.evaluate(() => (document.querySelector('#name').value = ''));
+  script = [[click(60), { type: 'type', text: 'Dee' }], [{ type: 'wait', seconds: 30 }]];
+  received.length = 0;
+  await press('#message');
+  await floating.keyboard.type('From the floating window');
+  await press('#send');
+  await floating.waitForFunction(() => document.querySelector('#now').textContent === 'Waiting', { timeout: 15_000 });
+  assert.equal(await page.$eval('#name', (element) => element.value), 'Dee');
+  if (process.env.SCREENSHOT) await floating.screenshot({ path: `${process.env.SCREENSHOT}-floating.png` });
+  await press('#shrink');
+  await floating.waitForSelector('#shell.shell-shrunk');
+  await isBar();
+  const shown = (selector) => floating.$eval(selector, (element) => element.checkVisibility());
+  for (const selector of ['#voice', '#now', '#stop', '#shrink']) assert.ok(await shown(selector), selector);
+  for (const selector of ['#message', '#send', '#log']) assert.ok(!(await shown(selector)), selector);
+  if (process.env.SCREENSHOT) await floating.screenshot({ path: `${process.env.SCREENSHOT}-shrunk.png` });
+  await press('#stop');
+  await floating.waitForFunction(() => document.querySelector('#now').textContent === 'Ready', { timeout: 5_000 });
+  await press('#shrink');
+  assert.ok(await shown('#message'));
+  await floating.evaluate(() => window.close());
+  await panel.waitForSelector('#away[hidden]');
+  assert.ok(await panel.$('#shell #message'), 'closing it brings everything back to the window');
+
   console.log('The extension works in Chrome', await browser.version());
 } finally {
   await browser.close();
   api.close();
   site.close();
+  rmSync(folder, { recursive: true, force: true });
   rmSync(extensionPath, { recursive: true });
 }

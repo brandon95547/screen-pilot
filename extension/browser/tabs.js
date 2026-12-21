@@ -1,3 +1,4 @@
+import { after } from '../shared/timers.js';
 import { Cdp } from './cdp.js';
 
 const LOAD_TIMEOUT_MS = 20_000;
@@ -10,9 +11,9 @@ const isWebPage = (url) => /^https?:/.test(url ?? '');
 /** Waits, and gives up at once if the signal stops it. */
 export function sleep(ms, signal) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
+    const cancel = after(ms, resolve);
     const stop = () => {
-      clearTimeout(timer);
+      cancel();
       reject(signal.reason);
     };
     signal?.addEventListener('abort', stop, { once: true });

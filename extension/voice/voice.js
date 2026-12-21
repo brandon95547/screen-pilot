@@ -1,6 +1,9 @@
-import { isHush, mentionsHush, toSpeech } from './to-speech.js';
+import { after } from '../shared/timers.js';
+import { isHush, isStop, mentionsHush, toSpeech } from './to-speech.js';
 
 const QUIET_LIMIT_MS = 60_000;
+// Long enough to think in the middle of a sentence. Chrome's own idea of a pause is far shorter.
+const PAUSE_MS = 2_000;
 const PROBLEMS = {
   'not-allowed': 'Chrome is not allowed to use the microphone.',
   'service-not-allowed': 'Chrome is not allowed to use the microphone.',
@@ -21,6 +24,8 @@ export class Voice {
   #utterances = new Set();
   #quietSince = 0;
   #busy = false;
+  // Cancels the wait for more, while something was said and may go on.
+  #pause = null;
 
   /**
    * `onState(state)`: off, listening or speaking. `onInterim(text)`: the words so far.
@@ -38,6 +43,8 @@ export class Voice {
   set busy(busy) {
     this.#busy = busy;
     this.#quietSince = Date.now();
+    // Sent by hand before the pause was over, so it must not be sent again.
+    if (busy && this.#pause) this.#takeTurn();
   }
 
   start() {
@@ -92,9 +99,15 @@ export class Voice {
 
   /** Stops listening and drops whatever was half heard. */
   #hush() {
+    this.#endPause();
     const recognition = this.#recognition;
     this.#recognition = null;
     recognition?.abort();
+  }
+
+  #endPause() {
+    this.#pause?.();
+    this.#pause = null;
   }
 
   #fail(sentence) {
@@ -102,14 +115,15 @@ export class Voice {
     this.onProblem(sentence);
   }
 
-  /** One run of Chrome's recognizer, which ends by itself at each pause. */
-  #recognize({ onHeard, onEnd }) {
+  /** One run of Chrome's recognizer. It ends by itself at a pause, or after a while if it is `continuous`. */
+  #recognize({ continuous = false, onHeard, onEnd }) {
     const recognition = new webkitSpeechRecognition();
     this.#recognition = recognition;
     const current = () => this.#recognition === recognition;
 
     recognition.lang = navigator.language;
     recognition.interimResults = true;
+    recognition.continuous = continuous;
     recognition.onresult = ({ results }) => {
       if (!current()) return;
       const heard = [...results].map(([best]) => best.transcript).join('');
@@ -136,27 +150,34 @@ export class Voice {
     this.#recognize({ onHeard, onEnd: () => this.#listenForHush() });
   }
 
-  #listen() {
-    let phrase = '';
-    const onHeard = (heard, isFinal) => {
-      this.#quietSince = Date.now();
-      if (isFinal) phrase = heard;
-      this.onInterim(heard);
-    };
-    const onEnd = () => {
-      // It had just finished talking by itself.
-      if (isHush(phrase)) {
-        phrase = '';
-        this.onInterim('');
-      }
-      if (!phrase && !this.#busy && Date.now() - this.#quietSince > QUIET_LIMIT_MS) {
-        this.#fail('Stopped listening after a minute of silence.');
-        return;
-      }
+  /** `said` is what came before, when Chrome ended its run in the middle of it. */
+  #listen(said = '') {
+    let words = said;
+    const finish = () => {
+      this.#hush();
+      const phrase = isHush(words) ? '' : words;
+      // It had just finished talking by itself when it was told to stop.
+      if (!phrase) this.onInterim('');
       this.#listen();
       if (phrase) this.onPhrase(phrase);
     };
+    const onHeard = (heard, isFinal) => {
+      this.#quietSince = Date.now();
+      words = [said, heard].filter(Boolean).join(' ');
+      this.onInterim(words);
+      this.#endPause();
+      // While a task runs, nothing but "stop" is waited for, so it need not be the end of a sentence.
+      if (isStop(words) && (isFinal || this.#busy)) finish();
+      else if (words) this.#pause = after(PAUSE_MS, finish);
+    };
+    const onEnd = () => {
+      if (!words && !this.#busy && Date.now() - this.#quietSince > QUIET_LIMIT_MS) {
+        this.#fail('Stopped listening after a minute of silence.');
+        return;
+      }
+      this.#listen(words);
+    };
     this.#enter('listening');
-    this.#recognize({ onHeard, onEnd });
+    this.#recognize({ continuous: true, onHeard, onEnd });
   }
 }

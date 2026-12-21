@@ -1,6 +1,18 @@
 import { TaskTabs } from '../browser/tabs.js';
-import { endSession, sendTurn, startSession } from './api.js';
+import {
+  addNote,
+  endSession,
+  findFiles,
+  logWork,
+  markPublished,
+  readDocument,
+  readWebPage,
+  searchWeb,
+  sendTurn,
+  startSession,
+} from './api.js';
 import { Executor } from './executor.js';
+import { FoundFiles } from './files.js';
 
 /** One conversation with the model: the first request, and any the user adds once it has finished. */
 export class Task {
@@ -12,7 +24,20 @@ export class Task {
     this.user = user;
     this.mac = mac;
     this.tabs = new TaskTabs(tab, { onStopped: () => this.stop() });
-    this.executor = new Executor({ tabs: this.tabs, user, mac, signal: this.#abort.signal });
+    const files = new FoundFiles(
+      (words) => findFiles(words, this.signal),
+      (path) => readDocument(path, this.signal),
+    );
+    const company = {
+      log: (entry) => logWork(entry, this.signal),
+      markPublished: (change) => markPublished(change, this.signal),
+      addNote: (path, entry) => addNote(path, entry, this.signal),
+    };
+    const web = {
+      search: (query) => searchWeb(query, this.signal),
+      read: (url) => readWebPage(url, this.signal),
+    };
+    this.executor = new Executor({ tabs: this.tabs, files, company, web, user, mac, signal: this.signal });
   }
 
   get stopped() {
@@ -38,7 +63,7 @@ export class Task {
   }
 
   async #send(message) {
-    const view = await this.executor.view();
+    const view = await this.executor.begin();
     if (this.#sessionId) return sendTurn(this.#sessionId, { message, ...view }, this.signal);
     const platform = this.mac ? 'mac' : 'other';
     const reply = await startSession({ task: message, platform, ...view }, this.signal);

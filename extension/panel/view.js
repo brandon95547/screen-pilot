@@ -1,4 +1,6 @@
-const byId = (id) => document.getElementById(id);
+// Found once, since they move to another document while the panel floats.
+const elements = new Map([...document.querySelectorAll('[id]')].map((element) => [element.id, element]));
+const byId = (id) => elements.get(id);
 
 const COMPOSER = {
   ready: { label: 'What should I do?', send: 'Start' },
@@ -9,14 +11,14 @@ const COMPOSER = {
 
 const VOICE = { off: 'Talk', listening: 'Listening. Press to turn off.', speaking: 'Speaking. Press to turn off.' };
 
-/** The side panel's elements, and nothing about what the task is doing. */
+/** The panel's elements, and nothing about what the task is doing. */
 export class View {
   #log = byId('log');
   #message = byId('message');
   // What was written by hand, which spoken words are added to.
   #typed = '';
 
-  constructor({ onSend, onStop, onNewTask, onVoice }) {
+  constructor({ onSend, onStop, onNewTask, onVoice, onShrink }) {
     byId('composer').addEventListener('submit', (event) => {
       event.preventDefault();
       const text = this.#message.value.trim();
@@ -33,7 +35,22 @@ export class View {
     byId('stop').addEventListener('click', onStop);
     byId('new-task').addEventListener('click', onNewTask);
     byId('voice').addEventListener('click', onVoice);
+    byId('shrink').addEventListener('click', onShrink);
     this.show('ready');
+  }
+
+  /** What moves when the panel floats, and what is left behind in its place. */
+  get parts() {
+    return { shell: byId('shell'), away: byId('away') };
+  }
+
+  /** Shrunk, it is a bar with the voice, the latest line and Stop. */
+  showShrunk(shrunk) {
+    byId('shell').classList.toggle('shell-shrunk', shrunk);
+    const button = byId('shrink');
+    button.setAttribute('aria-expanded', String(!shrunk));
+    button.title = shrunk ? 'Expand' : 'Shrink';
+    button.setAttribute('aria-label', button.title);
   }
 
   /** Puts spoken words in the message box as they are heard. */
@@ -65,6 +82,7 @@ export class View {
     byId('send').disabled = state === 'working';
     byId('stop').hidden = state !== 'working' && state !== 'answering';
     byId('new-task').hidden = state !== 'finished';
+    if (state === 'ready') byId('now').textContent = 'Ready';
     if (state !== 'working') this.#message.focus();
   }
 
@@ -75,6 +93,7 @@ export class View {
     line.className = `log-${kind}`;
     line.textContent = text;
     this.#log.append(line);
+    byId('now').textContent = text;
     this.#log.scrollTop = this.#log.scrollHeight;
   }
 
@@ -86,6 +105,7 @@ export class View {
   /** Resolves to whether the user allowed it. Stopping the task counts as no. */
   async approve(what, where, signal) {
     byId('approval-what').textContent = `${what}?`;
+    byId('approval-what').title = `${what}?`;
     byId('approval-where').textContent = `On ${where}`;
     byId('approval').hidden = false;
     byId('decline').focus();

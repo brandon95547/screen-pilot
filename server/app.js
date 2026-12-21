@@ -1,6 +1,16 @@
 import { createServer } from 'node:http';
 import { UserError } from './errors.js';
-import { startRequest, turnRequest } from './protocol.js';
+import {
+  documentRequest,
+  fileRequest,
+  logRequest,
+  noteRequest,
+  pageRequest,
+  publishedRequest,
+  searchRequest,
+  startRequest,
+  turnRequest,
+} from './protocol.js';
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024;
 
@@ -29,7 +39,17 @@ function parse(schema, body) {
  * The local API the extension talks to. Any website can send requests to a port on this computer,
  * so every request must carry the extension's own origin, which a page cannot fake.
  */
-export function createApp({ sessions, allowedOrigin, log = console }) {
+export function createApp({
+  sessions,
+  findFiles,
+  readDocument,
+  logWork,
+  markPublished,
+  addNote,
+  web,
+  allowedOrigin,
+  log = console,
+}) {
   const routes = [
     ['POST', /^\/sessions$/, async (request) => sessions.start(parse(startRequest, await readJson(request)))],
     [
@@ -37,6 +57,17 @@ export function createApp({ sessions, allowedOrigin, log = console }) {
       /^\/sessions\/([\w-]+)\/turns$/,
       async (request, id) => sessions.continue(id, parse(turnRequest, await readJson(request))),
     ],
+    ['POST', /^\/files$/, async (request) => findFiles(parse(fileRequest, await readJson(request)).words)],
+    ['POST', /^\/documents$/, async (request) => readDocument(parse(documentRequest, await readJson(request)).path)],
+    ['POST', /^\/work-log$/, async (request) => logWork(parse(logRequest, await readJson(request)).entry)],
+    [
+      'POST',
+      /^\/published-videos$/,
+      async (request) => markPublished(parse(publishedRequest, await readJson(request))),
+    ],
+    ['POST', /^\/notes$/, async (request) => addNote(parse(noteRequest, await readJson(request)))],
+    ['POST', /^\/web\/search$/, async (request) => web.search(parse(searchRequest, await readJson(request)).query)],
+    ['POST', /^\/web\/page$/, async (request) => web.read(parse(pageRequest, await readJson(request)).url)],
     ['DELETE', /^\/sessions\/([\w-]+)$/, async (_request, id) => (sessions.end(id), {})],
   ];
 

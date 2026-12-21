@@ -2,6 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isStop, toSpeech } from '../extension/voice/to-speech.js';
 import { Voice } from '../extension/voice/voice.js';
 
+// There is no worker here, and the fake clock only moves the page's own timers.
+vi.mock('../extension/shared/timers.js', () => ({
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+}));
+
 let ears, said, heard, voice;
 
 beforeEach(() => {
@@ -37,14 +45,42 @@ afterEach(() => {
 const result = (transcript, isFinal) => ({ results: [Object.assign([{ transcript }], { isFinal })] });
 
 describe('a spoken conversation', () => {
-  it('shows the words as they come and passes them on once, after the pause', () => {
-    ears[0].onresult(result('open the', false));
+  const hear = (transcript, isFinal = true) => ears.at(-1).onresult(result(transcript, isFinal));
+  const pause = () => vi.advanceTimersByTime(2_000);
+
+  it('shows the words as they come and passes them on once, after a real pause', () => {
+    hear('open the', false);
     expect(heard.onInterim).toHaveBeenLastCalledWith('open the');
-    ears[0].onresult(result('open the first one', true));
+    vi.advanceTimersByTime(1_500);
+    hear('open the first one');
+    vi.advanceTimersByTime(1_500);
     expect(heard.onPhrase).not.toHaveBeenCalled();
-    ears[0].onend();
+    pause();
     expect(heard.onPhrase).toHaveBeenCalledExactlyOnceWith('open the first one');
-    expect(ears).toHaveLength(2);
+  });
+
+  it('keeps a sentence together when Chrome ends its run in the middle', () => {
+    hear('find the email from');
+    ears.at(-1).onend();
+    vi.advanceTimersByTime(1_000);
+    hear('Jesse');
+    expect(heard.onInterim).toHaveBeenLastCalledWith('find the email from Jesse');
+    ears.at(-1).onend();
+    pause();
+    expect(heard.onPhrase).toHaveBeenCalledExactlyOnceWith('find the email from Jesse');
+  });
+
+  it('does not send words again that were sent by hand', () => {
+    hear('open the first one');
+    voice.busy = true;
+    pause();
+    expect(heard.onPhrase).not.toHaveBeenCalled();
+  });
+
+  it('stops a task at once, without waiting for the pause', () => {
+    voice.busy = true;
+    hear('stop', false);
+    expect(heard.onPhrase).toHaveBeenCalledExactlyOnceWith('stop');
   });
 
   it('takes nothing it hears while speaking as a request, and listens again after the last sentence', () => {
@@ -67,8 +103,8 @@ describe('a spoken conversation', () => {
     expect(globalThis.speechSynthesis.cancel).toHaveBeenCalledOnce();
     for (const utterance of said) utterance.onend();
     expect(heard.onState.mock.calls.flat()).toEqual(['listening', 'speaking', 'listening']);
-    ears.at(-1).onresult(result('open the second one', true));
-    ears.at(-1).onend();
+    hear('open the second one');
+    pause();
     expect(heard.onPhrase).toHaveBeenCalledExactlyOnceWith('open the second one');
   });
 
@@ -79,8 +115,8 @@ describe('a spoken conversation', () => {
   });
 
   it('does not take "stop talking" for a task when it has just finished', () => {
-    ears[0].onresult(result('Stop talking.', true));
-    ears[0].onend();
+    hear('Stop talking.');
+    pause();
     expect(heard.onPhrase).not.toHaveBeenCalled();
     expect(heard.onInterim).toHaveBeenLastCalledWith('');
     expect(voice.on).toBe(true);

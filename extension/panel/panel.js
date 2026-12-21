@@ -3,6 +3,8 @@ import { Task } from '../agent/task.js';
 import { microphoneAllowed } from '../voice/permission.js';
 import { isStop } from '../voice/to-speech.js';
 import { Voice } from '../voice/voice.js';
+import { browserWindow } from '../window.js';
+import { Place } from './place.js';
 import { View } from './view.js';
 
 const mac = navigator.userAgentData.platform === 'macOS';
@@ -26,7 +28,10 @@ const view = new View({
     show('ready');
   },
   onVoice: toggleVoice,
+  onShrink: () => place.toggleShrunk(),
 });
+
+const place = new Place({ ...view.parts, onShrunk: (shrunk) => view.showShrunk(shrunk) });
 
 const voice = new Voice({
   onState: (state) => view.showVoice(state),
@@ -49,7 +54,7 @@ async function toggleVoice() {
   if (voice.on) {
     voice.stop();
     view.draft('');
-  } else if (await microphoneAllowed()) voice.start();
+  } else if (await microphoneAllowed(await currentTab())) voice.start();
   else view.add('error', 'Chrome is not allowed to use the microphone.');
 }
 
@@ -95,8 +100,8 @@ const user = {
 };
 
 async function currentTab() {
-  const browserWindow = await chrome.windows.getLastFocused({ windowTypes: ['normal'] });
-  const [tab] = await chrome.tabs.query({ active: true, windowId: browserWindow.id });
+  const { id } = await browserWindow();
+  const [tab] = await chrome.tabs.query({ active: true, windowId: id });
   return tab;
 }
 

@@ -11,7 +11,14 @@ export default [
   js.configs.recommended,
   {
     files: ['extension/**'],
-    languageOptions: { globals: { ...globals.browser, chrome: 'readonly', webkitSpeechRecognition: 'readonly' } },
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        chrome: 'readonly',
+        documentPictureInPicture: 'readonly',
+        webkitSpeechRecognition: 'readonly',
+      },
+    },
   },
   {
     files: ['server/**', 'tests/**', 'e2e/**', '*.config.js'],
@@ -34,6 +41,11 @@ export default [
     ['extension/agent/**'],
     ['**/voice/**', '**/panel/**', '**/server/**'],
     'agent/ imports only browser/ and itself.',
+  ),
+  forbid(
+    ['extension/shared/**'],
+    ['**/voice/**', '**/agent/**', '**/browser/**', '**/panel/**', '**/server/**'],
+    'shared/ imports only itself.',
   ),
   forbid(['extension/panel/**'], ['**/browser/**', '**/server/**'], 'panel/ works through agent/.'),
   forbid(['server/**'], ['**/extension/**'], 'The server never imports extension code.'),

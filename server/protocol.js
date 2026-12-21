@@ -33,6 +33,35 @@ export const startRequest = z.object({
   ...view,
 });
 
+export const fileRequest = z.object({ words: z.string().max(200) });
+
+export const documentRequest = z.object({ path: z.string().min(1).max(4096) });
+
+export const logRequest = z.object({ entry: z.string().trim().min(1).max(300) });
+
+export const noteRequest = z.object({ path: z.string().min(1).max(4096), entry: z.string().trim().min(1).max(1000) });
+
+export const searchRequest = z.object({ query: z.string().trim().min(1).max(500) });
+
+export const pageRequest = z.object({
+  url: z
+    .string()
+    .url()
+    .max(8192)
+    .regex(/^https?:\/\//i),
+});
+
+export const publishedRequest = z
+  .object({
+    videos: z.array(z.string().trim().min(1).max(150)).min(1).max(100),
+    // A name and no more: it is joined into a list, and read again by a later task.
+    platform: z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N} .&-]{0,29}$/u),
+    status: z.enum(['published', 'cannot', 'removed']),
+    reason: z.string().trim().max(80),
+    posts: z.number().int().min(0).max(999).default(0),
+  })
+  .refine(({ status, reason }) => status !== 'cannot' || reason, 'Why it cannot go there is missing.');
+
 export const turnRequest = z.union([
   z.object({ results: z.array(result).min(1).max(100) }),
   z.object({ message: z.string().trim().min(1).max(10_000), ...view }),

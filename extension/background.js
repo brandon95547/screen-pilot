@@ -1,2 +1,4 @@
-// The task runs in the side panel, which stays awake while it is open. Closing the panel stops the task.
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+import { openWindow } from './window.js';
+
+// The task runs in that window's page, which stays awake while it is open. Closing it stops the task.
+chrome.action.onClicked.addListener(openWindow);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ownFunctions, ownTranslations } from './own-functions.js';
 
 // Claude's browser tools in, the extension's own actions out (docs/protocol.md), so the
 // extension never learns which model is driving.
@@ -26,18 +27,7 @@ export const tools = [
     type: 'browser_toolset_20260801',
     configs: Object.fromEntries(OFF.map((name) => [name, { enabled: false }])),
   },
-  {
-    name: 'ask_user',
-    description:
-      'Ask the user one question, or ask them to do a step themselves in the page, and wait for their typed answer.',
-    strict: true,
-    input_schema: {
-      type: 'object',
-      properties: { question: { type: 'string' } },
-      required: ['question'],
-      additionalProperties: false,
-    },
-  },
+  ...ownFunctions.map(({ parameters, ...own }) => ({ ...own, strict: true, input_schema: parameters })),
 ];
 
 const point = z.object({ type: z.literal('coordinate'), x: z.number(), y: z.number() });
@@ -94,18 +84,18 @@ const translations = {
   close_tab: [z.object({ tab_id: z.string().min(1) }), () => ({ type: 'close_tab' })],
 };
 
-const askUser = [z.object({ question: z.string().min(1) }), ({ question }) => ({ type: 'ask_user', question })];
-
 /** A call that can't be carried out becomes an `invalid` action, so it is still answered, in its place in the order. */
 export function toAction(block) {
-  const translation = block.toolset_name === TOOLSET ? translations[block.name] : block.name === 'ask_user' && askUser;
+  const translation = block.toolset_name === TOOLSET ? translations[block.name] : ownTranslations[block.name];
   if (!translation) return { id: block.id, type: 'invalid', message: `${block.name} is not available here.` };
   const [schema, translate] = translation;
   const input = schema.safeParse(block.input);
   if (!input.success) {
     return { id: block.id, type: 'invalid', message: `${block.name} was called with the wrong input.` };
   }
-  return { id: block.id, tabId: input.data.tab_id, ...translate(input.data) };
+  // Each of ours is one action here.
+  const [action] = [translate(input.data)].flat();
+  return { id: block.id, tabId: input.data.tab_id, ...action };
 }
 
 export function toImage({ mediaType, data }) {

@@ -22,4 +22,11 @@ async function call(method, path, body, signal) {
 
 export const startSession = (request, signal) => call('POST', '/sessions', request, signal);
 export const sendTurn = (id, request, signal) => call('POST', `/sessions/${id}/turns`, request, signal);
+export const findFiles = (words, signal) => call('POST', '/files', { words }, signal);
+export const readDocument = (path, signal) => call('POST', '/documents', { path }, signal);
+export const logWork = (entry, signal) => call('POST', '/work-log', { entry }, signal);
+export const markPublished = (change, signal) => call('POST', '/published-videos', change, signal);
+export const addNote = (path, entry, signal) => call('POST', '/notes', { path, entry }, signal);
+export const searchWeb = (query, signal) => call('POST', '/web/search', { query }, signal);
+export const readWebPage = (url, signal) => call('POST', '/web/page', { url }, signal);
 export const endSession = (id) => call('DELETE', `/sessions/${id}`);

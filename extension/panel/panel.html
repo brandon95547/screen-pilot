@@ -9,53 +9,64 @@
     <script type="module" src="panel.js"></script>
   </head>
   <body>
-    <header class="bar">
-      <h1 class="bar-title">Screen Pilot</h1>
-      <button class="button button-quiet" id="new-task" type="button" hidden>New task</button>
-    </header>
-    <main class="log" id="log" aria-live="polite">
-      <p class="hint" id="hint">
-        Say what you want done in this tab, such as “find the latest email from Jesse”. It does what you ask, sending
-        and buying included. To talk instead of typing, press the waveform button.
-      </p>
-    </main>
-    <section class="approval" id="approval" aria-labelledby="approval-what" hidden>
-      <p class="approval-what" id="approval-what"></p>
-      <p class="approval-where" id="approval-where"></p>
-      <div class="approval-choices">
-        <button class="button" id="decline" type="button">Don’t allow</button>
-        <button class="button button-primary" id="allow" type="button">Allow</button>
-      </div>
-    </section>
-    <form class="composer" id="composer">
-      <label class="visually-hidden" for="message" id="message-label">What should I do?</label>
-      <textarea
-        class="composer-text"
-        id="message"
-        rows="3"
-        maxlength="10000"
-        placeholder="What should I do?"
-      ></textarea>
-      <div class="composer-choices">
-        <button
-          class="button button-icon voice"
-          id="voice"
-          type="button"
-          aria-label="Talk"
-          aria-pressed="false"
-          title="Talk"
-        >
-          <svg class="voice-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-            <rect x="3" y="9" width="2" height="6" rx="1" />
-            <rect x="7" y="5" width="2" height="14" rx="1" />
-            <rect x="11" y="8" width="2" height="8" rx="1" />
-            <rect x="15" y="3" width="2" height="18" rx="1" />
-            <rect x="19" y="9" width="2" height="6" rx="1" />
-          </svg>
-        </button>
-        <button class="button" id="stop" type="button" hidden>Stop</button>
-        <button class="button button-primary" id="send" type="submit">Start</button>
-      </div>
-    </form>
+    <div class="shell" id="shell">
+      <header class="bar">
+        <h1 class="bar-title">Screen Pilot</h1>
+        <p class="now" id="now" role="status"></p>
+        <div class="bar-choices">
+          <button class="button button-quiet" id="new-task" type="button" hidden>New task</button>
+          <button class="button button-icon shrink" id="shrink" type="button">
+            <svg class="shrink-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M6 15l6-6 6 6" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <main class="log" id="log" aria-live="polite">
+        <p class="hint" id="hint">
+          Say what you want done in this tab, such as “find the latest email from Jesse”. It does what you ask, sending
+          and buying included. To talk instead of typing, press the waveform button.
+        </p>
+      </main>
+      <section class="approval" id="approval" aria-labelledby="approval-what" hidden>
+        <p class="approval-what" id="approval-what"></p>
+        <p class="approval-where" id="approval-where"></p>
+        <div class="approval-choices">
+          <button class="button" id="decline" type="button">Don’t allow</button>
+          <button class="button button-primary" id="allow" type="button">Allow</button>
+        </div>
+      </section>
+      <form class="composer" id="composer">
+        <label class="visually-hidden" for="message" id="message-label">What should I do?</label>
+        <textarea
+          class="composer-text"
+          id="message"
+          rows="3"
+          maxlength="10000"
+          placeholder="What should I do?"
+        ></textarea>
+        <div class="composer-choices">
+          <button
+            class="button button-icon voice"
+            id="voice"
+            type="button"
+            aria-label="Talk"
+            aria-pressed="false"
+            title="Talk"
+          >
+            <svg class="voice-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <rect x="3" y="9" width="2" height="6" rx="1" />
+              <rect x="7" y="5" width="2" height="14" rx="1" />
+              <rect x="11" y="8" width="2" height="8" rx="1" />
+              <rect x="15" y="3" width="2" height="18" rx="1" />
+              <rect x="19" y="9" width="2" height="6" rx="1" />
+            </svg>
+          </button>
+          <button class="button stop" id="stop" type="button" hidden>Stop</button>
+          <button class="button button-primary send" id="send" type="submit">Start</button>
+        </div>
+      </form>
+    </div>
+    <p class="away" id="away" hidden>Screen Pilot is floating. Closing this window ends it.</p>
   </body>
 </html>
