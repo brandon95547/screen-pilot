@@ -40,10 +40,23 @@ export const ownFunctions = [
   {
     name: 'add_note',
     description:
-      'Add one entry to the end of a company notes page, one whose name ends in "notes" (such as Market notes), to keep what you learned or found for later. Find the page with find_files first.',
+      'Add one dated entry to the end of a company notes page, one whose name ends in "notes" (such as Market notes), or of any page in your own job folder, to keep what you learned or found for later. Find the page with find_files first.',
     parameters: object({
       file_id: { ...text, description: 'The id from find_files, such as "file-1".' },
       entry: { ...text, description: 'What to keep, at most 1,000 characters, with where it came from.' },
+    }),
+  },
+  {
+    name: 'write_page',
+    description:
+      'Make a page, or replace one, in your own job folder: the folder that holds your job description. Your job description itself cannot be changed. To change a page, read it first, then send it whole.',
+    parameters: object({
+      file_id: {
+        ...text,
+        description: 'The id from find_files of any page in that folder, such as your job description.',
+      },
+      name: { ...text, description: 'The page\'s name, such as "Trade log".' },
+      text: { ...text, description: 'The whole page, in Markdown.' },
     }),
   },
   {
@@ -102,6 +115,10 @@ export const ownTranslations = {
   add_note: [
     z.object({ file_id: z.string(), entry: z.string().trim().min(1).max(1000) }),
     ({ file_id: file, entry }) => [{ type: 'add_note', file, entry }],
+  ],
+  write_page: [
+    z.object({ file_id: z.string(), name: z.string().trim().min(1).max(100), text: z.string().max(100_000) }),
+    ({ file_id: file, name, text }) => [{ type: 'write_page', file, name, text }],
   ],
   search_web: [z.object({ query: z.string().trim().min(1).max(500) }), ({ query }) => [{ type: 'search_web', query }]],
   read_web_page: [z.object({ url: z.string().trim().min(1).max(8192) }), ({ url }) => [{ type: 'read_web_page', url }]],

@@ -18,6 +18,7 @@ const STILL = new Set([
   'log_work',
   'mark_published',
   'add_note',
+  'write_page',
   'search_web',
   'read_web_page',
   'new_tab',
@@ -27,7 +28,15 @@ const STILL = new Set([
 ]);
 
 // These don't touch the browser, so a new picture would show nothing new and still be paid for.
-const UNSEEN = new Set(['read_document', 'log_work', 'mark_published', 'add_note', 'search_web', 'read_web_page']);
+const UNSEEN = new Set([
+  'read_document',
+  'log_work',
+  'mark_published',
+  'add_note',
+  'write_page',
+  'search_web',
+  'read_web_page',
+]);
 
 // What can make a page ask for a file.
 const PRESSES = new Set(['click', 'key']);
@@ -166,6 +175,11 @@ export class Executor {
         const [path] = this.files.pathsOf([action.file]);
         await this.company.addNote(path, action.entry);
         return { text: 'Added to the notes.' };
+      }
+      case 'write_page': {
+        const [path] = this.files.pathsOf([action.file]);
+        await this.company.writePage(path, action.name, action.text);
+        return { text: `Saved ${action.name}.` };
       }
       case 'search_web':
         return { text: (await this.web.search(action.query)).text };

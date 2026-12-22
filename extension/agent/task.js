@@ -10,6 +10,7 @@ import {
   searchWeb,
   sendTurn,
   startSession,
+  writePage,
 } from './api.js';
 import { Executor } from './executor.js';
 import { FoundFiles } from './files.js';
@@ -32,6 +33,7 @@ export class Task {
       log: (entry) => logWork(entry, this.signal),
       markPublished: (change) => markPublished(change, this.signal),
       addNote: (path, entry) => addNote(path, entry, this.signal),
+      writePage: (path, name, text) => writePage(path, name, text, this.signal),
     };
     const web = {
       search: (query) => searchWeb(query, this.signal),

@@ -34,6 +34,8 @@ export function describe(action) {
       return 'Updating the list of published videos';
     case 'add_note':
       return 'Adding to the notes';
+    case 'write_page':
+      return `Writing ${action.name}`;
     case 'search_web':
       return `Searching the web for “${action.query.length > 60 ? `${action.query.slice(0, 60)}…` : action.query}”`;
     case 'read_web_page':

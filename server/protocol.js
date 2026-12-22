@@ -41,6 +41,12 @@ export const logRequest = z.object({ entry: z.string().trim().min(1).max(300) })
 
 export const noteRequest = z.object({ path: z.string().min(1).max(4096), entry: z.string().trim().min(1).max(1000) });
 
+export const pageWriteRequest = z.object({
+  path: z.string().min(1).max(4096),
+  name: z.string().trim().min(1).max(100),
+  text: z.string().max(100_000),
+});
+
 export const searchRequest = z.object({ query: z.string().trim().min(1).max(500) });
 
 export const pageRequest = z.object({

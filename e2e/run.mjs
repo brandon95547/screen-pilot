@@ -195,11 +195,18 @@ try {
   ]);
   await finished();
   assert.match(received[1].results[0].text, /find_files first/);
-  assert.match(received[2].results[0].text, /^file-1: .*golf shoes\.txt \(.*, 1 KB\)$/);
+  assert.match(
+    received[2].results[0].text,
+    /^file-1: .*golf shoes\.txt \(.*, 1 KB\)\nTime since the task began: 0 minutes\.$/,
+  );
   assert.match(received[3].results[0].text, /asking for a file/);
   assert.equal(received[4].results[0].tabs.find((tab) => tab.active).title, 'Got golf shoes.txt 5');
   assert.match(received[5].results[0].text, /has not asked/);
-  assert.equal(received[6].results[0].text, 'shoes', 'it reads a document');
+  assert.equal(
+    received[6].results[0].text,
+    'shoes\nTime since the task began: 0 minutes.',
+    'it reads a document, and the server adds the time',
+  );
   assert.ok(received[5].results[0].image, 'a step in the page comes back with a picture');
   assert.ok(!received[6].results[0].image, 'reading a document does not');
   assert.ok(!received[7].results.some((result) => result.image), 'writing in the company pages does not');

@@ -20,7 +20,7 @@ const app = createApp({
   readDocument: createDocumentReader({ folders: config.readFolders }),
   logWork: createWorkLog({ folder: config.companyFolder }),
   markPublished: createPublishedVideos({ folder: config.companyFolder }),
-  addNote: createNotes({ folder: config.companyFolder }),
+  notes: createNotes({ folder: config.companyFolder }),
   web: createWeb({ key: config.deepseekKey }),
   allowedOrigin: `chrome-extension://${extensionId(manifest.key)}`,
 });

@@ -6,7 +6,7 @@ const ORIGIN = 'chrome-extension://screen-pilot';
 const start = { task: 'Do it', platform: 'mac', tabs: [] };
 const step = { text: '', actions: [{ id: 'a', type: 'screenshot' }], done: false };
 
-let app, base, send, log, findFiles, readDocument, logWork, markPublished, addNote, web;
+let app, base, send, log, findFiles, readDocument, logWork, markPublished, notes, web;
 
 beforeEach(async () => {
   send = vi.fn().mockResolvedValue(step);
@@ -16,7 +16,7 @@ beforeEach(async () => {
   readDocument = vi.fn().mockResolvedValue({ text: '', more: false });
   logWork = vi.fn().mockResolvedValue({});
   markPublished = vi.fn().mockResolvedValue({ added: [] });
-  addNote = vi.fn().mockResolvedValue({});
+  notes = { addNote: vi.fn().mockResolvedValue({}), writePage: vi.fn().mockResolvedValue({}) };
   web = { search: vi.fn().mockResolvedValue({ text: 'Found.' }), read: vi.fn().mockResolvedValue({ text: 'Page.' }) };
   app = createApp({
     sessions,
@@ -24,7 +24,7 @@ beforeEach(async () => {
     readDocument,
     logWork,
     markPublished,
-    addNote,
+    notes,
     web,
     allowedOrigin: ORIGIN,
     log,
@@ -55,6 +55,7 @@ describe('the local server', () => {
         '/work-log',
         '/published-videos',
         '/notes',
+        '/pages',
         '/web/search',
         '/web/page',
       ])
@@ -66,7 +67,8 @@ describe('the local server', () => {
       expect(readDocument).not.toHaveBeenCalled();
       expect(logWork).not.toHaveBeenCalled();
       expect(markPublished).not.toHaveBeenCalled();
-      expect(addNote).not.toHaveBeenCalled();
+      expect(notes.addNote).not.toHaveBeenCalled();
+      expect(notes.writePage).not.toHaveBeenCalled();
       expect(web.search).not.toHaveBeenCalled();
       expect(web.read).not.toHaveBeenCalled();
     },
@@ -105,7 +107,14 @@ describe('the local server', () => {
     const note = { path: '/Company/Market notes.md', entry: 'Learned this.' };
     expect((await post('/notes', note)).status).toBe(200);
     expect((await post('/notes', { ...note, entry: '' })).status).toBe(400);
-    expect(addNote).toHaveBeenCalledExactlyOnceWith(note);
+    expect(notes.addNote).toHaveBeenCalledExactlyOnceWith(note);
+  });
+
+  it('writes a page', async () => {
+    const page = { path: '/Company/Job/Job description.md', name: 'Trade log', text: '# Trade log\n' };
+    expect((await post('/pages', page)).status).toBe(200);
+    expect((await post('/pages', { ...page, name: '' })).status).toBe(400);
+    expect(notes.writePage).toHaveBeenCalledExactlyOnceWith(page);
   });
 
   it('logs an unexpected error and keeps its details from the browser', async () => {

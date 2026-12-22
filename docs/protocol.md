@@ -11,6 +11,7 @@ JSON over HTTP on `127.0.0.1:8765`. Every request must come from the extension's
 | `POST /work-log`           | `{ entry }`                                   | `{}`                                     |
 | `POST /published-videos`   | `{ videos, platform, status, reason, posts }` | `{ added }`                              |
 | `POST /notes`              | `{ path, entry }`                             | `{}`                                     |
+| `POST /pages`              | `{ path, name, text }`                        | `{}`                                     |
 | `POST /web/search`         | `{ query }`                                   | `{ text }`                               |
 | `POST /web/page`           | `{ url }`                                     | `{ text }`                               |
 | `DELETE /sessions/:id`     |                                               | `{}`                                     |
@@ -46,6 +47,7 @@ Each has an `id`, a `type`, and a `tabId` if it is not for the current tab. Posi
 | `log_work`                           | `entry`: one line for the work log                |
 | `mark_published`                     | `videos`, `platform`, `status`, `reason`, `posts` |
 | `add_note`                           | `file`: an id from `find_files`; `entry`          |
+| `write_page`                         | `file`: an id from `find_files`; `name`, `text`   |
 | `search_web`                         | `query`                                           |
 | `read_web_page`                      | `url`                                             |
 | `attach_files`                       | `files`: ids from `find_files`                    |

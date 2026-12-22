@@ -27,6 +27,7 @@ export const readDocument = (path, signal) => call('POST', '/documents', { path 
 export const logWork = (entry, signal) => call('POST', '/work-log', { entry }, signal);
 export const markPublished = (change, signal) => call('POST', '/published-videos', change, signal);
 export const addNote = (path, entry, signal) => call('POST', '/notes', { path, entry }, signal);
+export const writePage = (path, name, text, signal) => call('POST', '/pages', { path, name, text }, signal);
 export const searchWeb = (query, signal) => call('POST', '/web/search', { query }, signal);
 export const readWebPage = (url, signal) => call('POST', '/web/page', { url }, signal);
 export const endSession = (id) => call('DELETE', `/sessions/${id}`);
